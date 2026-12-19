@@ -2,17 +2,19 @@ import React, { useRef, useState } from 'react';
 import { Upload, Plus, Trash2 } from 'lucide-react';
 import type {
   CanvasBlock as CanvasBlockType,
+  CoverPresetId,
   DiaryEntry,
   MoodId,
   TransitionMode,
 } from '../types/diary';
-import { buildPageBackgroundCss, getFontFamily } from '../data/themes';
+import { buildPageBackgroundCss, getCoverPreset, getFontFamily } from '../data/themes';
 import { MOOD_LIST } from '../data/icons';
 import { MoodIcon } from './MoodIcon';
 import { CanvasBlock } from './CanvasBlock';
 
 interface NotebookSpreadProps {
   entry: DiaryEntry;
+  coverPresetId: CoverPresetId;
   pageIndex: number;
   totalPages: number;
   selectedBlockId: string | null;
@@ -41,6 +43,7 @@ function formatReadableDate(dateStr: string): { weekday: string; full: string } 
 
 export const NotebookSpread: React.FC<NotebookSpreadProps> = ({
   entry,
+  coverPresetId,
   pageIndex,
   totalPages,
   selectedBlockId,
@@ -62,6 +65,7 @@ export const NotebookSpread: React.FC<NotebookSpreadProps> = ({
 
   const { weekday, full } = formatReadableDate(entry.date);
   const bgCss = buildPageBackgroundCss(entry.style);
+  const cover = getCoverPreset(coverPresetId);
   const isDark = entry.style.isDark;
 
   const patternClass = (() => {
@@ -152,7 +156,14 @@ export const NotebookSpread: React.FC<NotebookSpreadProps> = ({
   };
 
   return (
-    <div className="relative w-full max-w-[1160px] mx-auto" style={{ perspective: '2200px' }}>
+    <div
+      className="relative w-full max-w-[1180px] mx-auto p-2 sm:p-2.5 rounded-[22px] shadow-[0_24px_56px_rgba(24,18,22,0.18)] transition-all duration-500"
+      style={{
+        perspective: '2200px',
+        background: cover.background,
+        border: `1px solid ${cover.spineColor}`,
+      }}
+    >
       <div
         ref={captureRef}
         key={navKey}
@@ -169,9 +180,9 @@ export const NotebookSpread: React.FC<NotebookSpreadProps> = ({
           boxShadow:
             transitionMode === 'page-turn'
               ? isDark
-                ? '-4px 0 0 rgba(255,255,255,0.06), 4px 0 0 rgba(255,255,255,0.06), 0 22px 54px rgba(0,0,0,0.38)'
-                : '-4px 0 0 rgba(255,255,255,0.75), -5px 0 0 rgba(0,0,0,0.05), 4px 0 0 rgba(255,255,255,0.75), 5px 0 0 rgba(0,0,0,0.05), 0 22px 50px rgba(28,22,26,0.12)'
-              : '0 20px 50px rgba(28,22,26,0.12)',
+                ? '-3px 0 0 rgba(255,255,255,0.08), 3px 0 0 rgba(255,255,255,0.08), 0 8px 24px rgba(0,0,0,0.3)'
+                : '-3px 0 0 rgba(255,255,255,0.85), -4px 0 0 rgba(0,0,0,0.06), 3px 0 0 rgba(255,255,255,0.85), 4px 0 0 rgba(0,0,0,0.06), 0 8px 22px rgba(28,22,26,0.1)'
+              : '0 8px 22px rgba(28,22,26,0.1)',
         }}
       >
         {/* Realistic 3D Turning Page Leaf Overlay (Page Turn mode) */}

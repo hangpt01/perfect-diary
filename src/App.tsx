@@ -34,8 +34,8 @@ import {
 } from './storage/provider';
 import {
   DEFAULT_FAVORITE_PRESETS,
-  buildHarmonizedDeskBackground,
   buildPageBackgroundCss,
+  getCoverPreset,
   getPresetStyle,
 } from './data/themes';
 import { NotebookSpread } from './components/NotebookSpread';
@@ -722,9 +722,13 @@ export const App: React.FC = () => {
   }
 
   const selectedBlock = activePageView?.blocks.find((b) => b.id === selectedBlockId) || null;
-  const deskTheme = activePageView
-    ? buildHarmonizedDeskBackground(activePageView.style)
-    : { bg: '#f3efe9', isDark: false };
+  const activeCoverId: CoverPresetId = settings?.coverPresetId || 'pastel-pink';
+  const activeCover = getCoverPreset(activeCoverId);
+  const coverIsDark =
+    activeCover.id === 'blackpink-edition' ||
+    activeCover.id === 'traveler-leather' ||
+    activeCover.id === 'minimal-slate';
+  const deskTheme = { bg: activeCover.deskBg, isDark: coverIsDark };
 
   return (
     <div
@@ -937,6 +941,7 @@ export const App: React.FC = () => {
             <>
               <NotebookSpread
                 entry={activePageView}
+                coverPresetId={activeCoverId}
                 pageIndex={safePageIndex}
                 totalPages={totalPagesForDate}
                 selectedBlockId={selectedBlockId}
