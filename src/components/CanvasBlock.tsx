@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import { RotateCw, Trash2, ArrowUp, ArrowDown, Crop } from 'lucide-react';
-import type { CanvasBlock as CanvasBlockType, CoverPresetId } from '../types/diary';
+import type { CanvasBlock as CanvasBlockType, CoverPresetId, PageStyle } from '../types/diary';
 import { getFontFamily } from '../data/themes';
 import { DECORATIVE_ICONS } from '../data/icons';
 import { FilmFrame } from './FilmFrame';
@@ -10,6 +10,7 @@ interface CanvasBlockProps {
   block: CanvasBlockType;
   date: string;
   coverPresetId: CoverPresetId;
+  pageStyle: PageStyle;
   selected: boolean;
   canvasRef: React.RefObject<HTMLDivElement | null>;
   onSelect: () => void;
@@ -23,6 +24,7 @@ export const CanvasBlock: React.FC<CanvasBlockProps> = ({
   block,
   date,
   coverPresetId,
+  pageStyle,
   selected,
   canvasRef,
   onSelect,
@@ -254,7 +256,12 @@ export const CanvasBlock: React.FC<CanvasBlockProps> = ({
       )}
 
       {block.type === 'photo' && (
-        <PhotoBlockRenderer block={block} date={date} coverPresetId={coverPresetId} />
+        <PhotoBlockRenderer
+          block={block}
+          date={date}
+          coverPresetId={coverPresetId}
+          pageStyle={pageStyle}
+        />
       )}
 
       {block.type === 'icon' && (
@@ -291,7 +298,8 @@ const PhotoBlockRenderer: React.FC<{
   block: Extract<CanvasBlockType, { type: 'photo' }>;
   date: string;
   coverPresetId: CoverPresetId;
-}> = ({ block, date, coverPresetId }) => {
+  pageStyle: PageStyle;
+}> = ({ block, date, coverPresetId, pageStyle }) => {
   const mediaUrl = useMediaUrl(date, block.filename);
   if (!mediaUrl) {
     return (
@@ -311,11 +319,13 @@ const PhotoBlockRenderer: React.FC<{
         alt={block.caption || 'Diary photo'}
         naturalAspect={block.naturalAspect}
         crop={block.crop}
+        borderThickness={block.borderThickness ?? 12}
         imageFit={block.imageFit || 'contain'}
         zoom={block.zoom || 1}
         focusX={block.focusX ?? 50}
         focusY={block.focusY ?? 50}
         coverPresetId={coverPresetId}
+        pageStyle={pageStyle}
       />
     </div>
   );

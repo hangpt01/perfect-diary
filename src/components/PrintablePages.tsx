@@ -229,11 +229,13 @@ export const PrintableDaySpread: React.FC<PrintableDaySpreadProps> = ({
                 alt={block.caption || 'Diary photo'}
                 naturalAspect={block.naturalAspect}
                 crop={block.crop}
+                borderThickness={block.borderThickness ?? 12}
                 imageFit={block.imageFit || 'contain'}
                 zoom={block.zoom || 1}
                 focusX={block.focusX ?? 50}
                 focusY={block.focusY ?? 50}
                 coverPresetId={coverPresetId}
+                pageStyle={page.style}
               />
             )}
 

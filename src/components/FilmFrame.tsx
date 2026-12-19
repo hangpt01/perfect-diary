@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import type { CoverPresetId, FilmFrameStyle, PhotoCropRect } from '../types/diary';
+import type { CoverPresetId, FilmFrameStyle, PageStyle, PhotoCropRect } from '../types/diary';
 import { getCoverPreset } from '../data/themes';
 
 interface FilmFrameProps {
@@ -11,32 +11,40 @@ interface FilmFrameProps {
   alt?: string;
   naturalAspect?: number;
   crop?: PhotoCropRect;
+  borderThickness?: number; // 4..28 px (default 12)
   imageFit?: 'contain' | 'cover';
   zoom?: number;
   focusX?: number;
   focusY?: number;
   coverPresetId?: CoverPresetId;
+  pageStyle?: PageStyle;
   mini?: boolean; // Compact mode for live sidebar thumbnails
 }
 
 /**
  * Pixel overhead (horizontal chrome, vertical chrome) added by each frame around the photo aperture.
- * Because the border hugs the exact photo ratio, switching frames NEVER stretches or distorts the image!
+ * Dynamically scales with `borderThickness` so changing thickness NEVER stretches or distorts the image!
  */
-function getFrameChrome(frame: FilmFrameStyle, showCaption: boolean): { x: number; y: number } {
+function getFrameChrome(
+  frame: FilmFrameStyle,
+  showCaption: boolean,
+  thickness: number
+): { x: number; y: number } {
   const capH = showCaption ? 22 : 0;
+  const pad2 = thickness * 2;
   switch (frame) {
     case 'white-gallery':
     case 'matte':
-      return { x: 24, y: 24 + capH };
+      return { x: pad2, y: pad2 + capH };
+    case 'page-match-frame':
     case 'pastel-pink-frame':
     case 'pastel-blue-frame':
     case 'pastel-green-frame':
     case 'pastel-lilac-frame':
     case 'theme-match-frame':
-      return { x: 28, y: 28 + capH };
+      return { x: pad2 + 4, y: pad2 + 4 + capH };
     case 'polaroid':
-      return { x: 20, y: 38 }; // includes classic bottom chin
+      return { x: pad2, y: thickness + Math.max(26, thickness * 2.2) };
     case 'film-white-35mm':
     case 'film-35mm-horizontal':
       return { x: 18, y: 58 + capH };
@@ -45,9 +53,9 @@ function getFrameChrome(frame: FilmFrameStyle, showCaption: boolean): { x: numbe
     case 'film-vertical-gate':
       return { x: 52, y: 24 + capH };
     case 'film-120-square':
-      return { x: 18, y: 18 + capH };
+      return { x: Math.max(8, thickness * 1.5), y: Math.max(8, thickness * 1.5) + capH };
     case 'film-darkroom-negative':
-      return { x: 12, y: 12 + capH };
+      return { x: Math.max(6, thickness), y: Math.max(6, thickness) + capH };
     case 'clean':
     default:
       return { x: 0, y: 0 };
@@ -95,16 +103,19 @@ export const FilmFrame: React.FC<FilmFrameProps> = ({
   alt = 'Diary photo',
   naturalAspect,
   crop,
+  borderThickness = 12,
   imageFit = 'contain',
   zoom = 1,
   focusX = 50,
   focusY = 50,
   coverPresetId = 'pastel-pink',
+  pageStyle,
   mini = false,
 }) => {
   const outerRef = useRef<HTMLDivElement | null>(null);
   const [boxSize, setBoxSize] = useState<{ w: number; h: number } | null>(null);
   const [detectedAspect, setDetectedAspect] = useState<number | null>(null);
+  const thickness = Math.max(4, Math.min(28, borderThickness));
 
   useLayoutEffect(() => {
     if (mini) return;
@@ -148,7 +159,11 @@ export const FilmFrame: React.FC<FilmFrameProps> = ({
   let frameSizeStyle: React.CSSProperties | undefined;
 
   if (shouldHugPhotoRatio && boxSize) {
-    const chrome = getFrameChrome(frame, Boolean(showCaption && (caption || frame === 'polaroid')));
+    const chrome = getFrameChrome(
+      frame,
+      Boolean(showCaption && (caption || frame === 'polaroid')),
+      thickness
+    );
     const maxApW = Math.max(24, boxSize.w - chrome.x);
     const maxApH = Math.max(24, boxSize.h - chrome.y);
 
@@ -239,20 +254,85 @@ export const FilmFrame: React.FC<FilmFrameProps> = ({
   const cardBaseSize = shouldHugPhotoRatio ? '' : 'w-full h-full';
   const apFlexClass = shouldHugPhotoRatio ? '' : 'flex-1 min-h-0';
 
+  // Harmonized tonal colors derived from the active page theme (similar family, softly lifted off the page!)
+  const pageFrom =
+    pageStyle?.backgroundType === 'gradient'
+      ? pageStyle.gradientFrom
+      : pageStyle?.solidColor || '#F7E8F0';
+  const pageTo =
+    pageStyle?.backgroundType === 'gradient'
+      ? pageStyle.gradientTo
+      : pageStyle?.solidColor || '#FDF6F9';
+  const pageIsDark = Boolean(pageStyle?.isDark);
+  const pageMatchBg = pageIsDark
+    ? `linear-gradient(145deg, color-mix(in srgb, ${pageFrom} 72%, #ffffff 28%) 0%, color-mix(in srgb, ${pageTo} 68%, #ffffff 32%) 100%)`
+    : `linear-gradient(145deg, color-mix(in srgb, ${pageFrom} 38%, #ffffff 62%) 0%, color-mix(in srgb, ${pageTo} 32%, #ffffff 68%) 100%)`;
+  const pageMatchEdge = pageIsDark
+    ? 'rgba(255, 255, 255, 0.22)'
+    : `color-mix(in srgb, ${pageFrom} 68%, #8f848c 32%)`;
+
+  const softShadow = '0 10px 26px rgba(32, 24, 30, 0.09), 0 2px 6px rgba(32, 24, 30, 0.05)';
+  const padPx = mini ? 5 : thickness;
+
   // --- 1. Crisp White Gallery Border ---
   if (frame === 'white-gallery') {
     return wrapFrame(
       <div
-        style={frameSizeStyle}
-        className={`${cardBaseSize} flex flex-col bg-white ${
-          mini ? 'p-1.5 rounded-[3px]' : 'p-3 rounded-[4px]'
-        } shadow-md border border-black/8 select-none`}
+        style={{
+          ...frameSizeStyle,
+          padding: `${padPx}px`,
+          boxShadow: softShadow,
+        }}
+        className={`${cardBaseSize} flex flex-col bg-white/98 ${
+          mini ? 'rounded-[4px]' : 'rounded-[6px]'
+        } border border-black/5 select-none`}
       >
-        <div style={apertureStyle} className={`${apFlexClass} overflow-hidden bg-stone-50/70`}>
+        <div style={apertureStyle} className={`${apFlexClass} overflow-hidden bg-stone-50/70 rounded-[2px]`}>
           {renderImg('bg-stone-50/70')}
         </div>
         {!mini && showCaption && caption && (
           <div className="text-[11px] text-stone-500 text-center pt-1.5 truncate">{caption}</div>
+        )}
+      </div>
+    );
+  }
+
+  // --- 1b. Harmonized "Match Page" Tonal Border (similar family, smoothly lifted off page!) ---
+  if (frame === 'page-match-frame') {
+    return wrapFrame(
+      <div
+        style={{
+          ...frameSizeStyle,
+          padding: `${padPx}px`,
+          background: pageMatchBg,
+          border: `1px solid ${pageMatchEdge}`,
+          boxShadow: pageIsDark
+            ? '0 12px 28px rgba(0, 0, 0, 0.32)'
+            : softShadow,
+        }}
+        className={`${cardBaseSize} flex flex-col ${
+          mini ? 'rounded-md' : 'rounded-xl'
+        } select-none`}
+      >
+        <div
+          className={`${apFlexClass} overflow-hidden rounded-[6px] p-[2px]`}
+          style={{ background: pageIsDark ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.88)' }}
+        >
+          <div style={apertureStyle} className="w-full h-full overflow-hidden rounded-[4px]">
+            {renderImg(pageIsDark ? 'bg-black/20' : 'bg-white/60')}
+          </div>
+        </div>
+        {!mini && showCaption && caption && (
+          <div
+            className="text-center pt-1.5 truncate opacity-85"
+            style={{
+              color: pageStyle?.defaultTextColor || '#3D2F27',
+              fontFamily: "'Dancing Script', cursive",
+              fontSize: '15px',
+            }}
+          >
+            {caption}
+          </div>
         )}
       </div>
     );
@@ -301,14 +381,16 @@ export const FilmFrame: React.FC<FilmFrameProps> = ({
       <div
         style={{
           ...frameSizeStyle,
+          padding: `${padPx}px`,
           background: cover.background,
           border: `1px solid ${cover.spineColor}`,
+          boxShadow: softShadow,
         }}
         className={`${cardBaseSize} flex flex-col ${
-          mini ? 'p-1.5 rounded-md' : 'p-3 rounded-xl'
-        } shadow-md select-none`}
+          mini ? 'rounded-md' : 'rounded-xl'
+        } select-none`}
       >
-        <div className={`${apFlexClass} overflow-hidden rounded-[4px] bg-white/85 p-0.5`}>
+        <div className={`${apFlexClass} overflow-hidden rounded-[5px] bg-white/85 p-[2px]`}>
           <div style={apertureStyle} className="w-full h-full overflow-hidden rounded-[3px] bg-white/60">
             {renderImg('bg-white/50')}
           </div>
@@ -331,13 +413,15 @@ export const FilmFrame: React.FC<FilmFrameProps> = ({
       <div
         style={{
           ...frameSizeStyle,
-          background: 'linear-gradient(145deg, #FDE7F0 0%, #FAD6E5 100%)',
+          padding: `${padPx}px`,
+          background: 'linear-gradient(145deg, #FDEAF2 0%, #FAD8E7 100%)',
+          boxShadow: softShadow,
         }}
         className={`${cardBaseSize} flex flex-col ${
-          mini ? 'p-1.5 rounded-md' : 'p-3 rounded-xl'
-        } shadow-md border border-[#f2c4d6] select-none`}
+          mini ? 'rounded-md' : 'rounded-xl'
+        } border border-[#f2c9da]/80 select-none`}
       >
-        <div className={`${apFlexClass} overflow-hidden rounded-[5px] bg-white p-[2px]`}>
+        <div className={`${apFlexClass} overflow-hidden rounded-[5px] bg-white/95 p-[2px]`}>
           <div style={apertureStyle} className="w-full h-full overflow-hidden rounded-[3px]">
             {renderImg('bg-[#fff8fb]')}
           </div>
@@ -360,13 +444,15 @@ export const FilmFrame: React.FC<FilmFrameProps> = ({
       <div
         style={{
           ...frameSizeStyle,
-          background: 'linear-gradient(145deg, #E2F2FF 0%, #CEE7FD 100%)',
+          padding: `${padPx}px`,
+          background: 'linear-gradient(145deg, #E5F4FF 0%, #D1E9FD 100%)',
+          boxShadow: softShadow,
         }}
         className={`${cardBaseSize} flex flex-col ${
-          mini ? 'p-1.5 rounded-md' : 'p-3 rounded-xl'
-        } shadow-md border border-[#bdddf8] select-none`}
+          mini ? 'rounded-md' : 'rounded-xl'
+        } border border-[#c2e0f8]/80 select-none`}
       >
-        <div className={`${apFlexClass} overflow-hidden rounded-[5px] bg-white p-[2px]`}>
+        <div className={`${apFlexClass} overflow-hidden rounded-[5px] bg-white/95 p-[2px]`}>
           <div style={apertureStyle} className="w-full h-full overflow-hidden rounded-[3px]">
             {renderImg('bg-[#f7fbff]')}
           </div>
@@ -389,13 +475,15 @@ export const FilmFrame: React.FC<FilmFrameProps> = ({
       <div
         style={{
           ...frameSizeStyle,
-          background: 'linear-gradient(145deg, #E2F7E8 0%, #CCEFD7 100%)',
+          padding: `${padPx}px`,
+          background: 'linear-gradient(145deg, #E4F8EA 0%, #CFF0D9 100%)',
+          boxShadow: softShadow,
         }}
         className={`${cardBaseSize} flex flex-col ${
-          mini ? 'p-1.5 rounded-md' : 'p-3 rounded-xl'
-        } shadow-md border border-[#b5e4c3] select-none`}
+          mini ? 'rounded-md' : 'rounded-xl'
+        } border border-[#bce6c8]/80 select-none`}
       >
-        <div className={`${apFlexClass} overflow-hidden rounded-[5px] bg-white p-[2px]`}>
+        <div className={`${apFlexClass} overflow-hidden rounded-[5px] bg-white/95 p-[2px]`}>
           <div style={apertureStyle} className="w-full h-full overflow-hidden rounded-[3px]">
             {renderImg('bg-[#f6fdf8]')}
           </div>
@@ -418,13 +506,15 @@ export const FilmFrame: React.FC<FilmFrameProps> = ({
       <div
         style={{
           ...frameSizeStyle,
-          background: 'linear-gradient(145deg, #F3E8FF 0%, #E9D5FF 100%)',
+          padding: `${padPx}px`,
+          background: 'linear-gradient(145deg, #F4EBFF 0%, #EAD8FF 100%)',
+          boxShadow: softShadow,
         }}
         className={`${cardBaseSize} flex flex-col ${
-          mini ? 'p-1.5 rounded-md' : 'p-3 rounded-xl'
-        } shadow-md border border-[#dec8f7] select-none`}
+          mini ? 'rounded-md' : 'rounded-xl'
+        } border border-[#e0ccf7]/80 select-none`}
       >
-        <div className={`${apFlexClass} overflow-hidden rounded-[5px] bg-white p-[2px]`}>
+        <div className={`${apFlexClass} overflow-hidden rounded-[5px] bg-white/95 p-[2px]`}>
           <div style={apertureStyle} className="w-full h-full overflow-hidden rounded-[3px]">
             {renderImg('bg-[#faf5ff]')}
           </div>
@@ -443,14 +533,20 @@ export const FilmFrame: React.FC<FilmFrameProps> = ({
 
   // --- 7. Classic Cream Polaroid ---
   if (frame === 'polaroid') {
+    const polaroidBottom = mini ? 10 : Math.max(26, Math.round(thickness * 2.2));
     return wrapFrame(
       <div
-        style={frameSizeStyle}
-        className={`${cardBaseSize} flex flex-col bg-[#fdfcf9] ${
-          mini ? 'p-1 pb-2.5' : 'p-2.5 pb-7'
-        } rounded-[3px] shadow-md border border-black/10 relative select-none`}
+        style={{
+          ...frameSizeStyle,
+          paddingTop: `${padPx}px`,
+          paddingLeft: `${padPx}px`,
+          paddingRight: `${padPx}px`,
+          paddingBottom: `${polaroidBottom}px`,
+          boxShadow: softShadow,
+        }}
+        className={`${cardBaseSize} flex flex-col bg-[#fdfcf9] rounded-[4px] border border-black/6 relative select-none`}
       >
-        <div style={apertureStyle} className={`${apFlexClass} overflow-hidden bg-stone-100 rounded-[1px]`}>
+        <div style={apertureStyle} className={`${apFlexClass} overflow-hidden bg-stone-100 rounded-[2px]`}>
           {renderImg('bg-stone-100')}
         </div>
         {!mini && showCaption && (
@@ -469,10 +565,14 @@ export const FilmFrame: React.FC<FilmFrameProps> = ({
   if (frame === 'matte') {
     return wrapFrame(
       <div
-        style={frameSizeStyle}
+        style={{
+          ...frameSizeStyle,
+          padding: `${padPx}px`,
+          boxShadow: softShadow,
+        }}
         className={`${cardBaseSize} flex flex-col bg-white/95 ${
-          mini ? 'p-1.5 rounded-lg' : 'p-3 rounded-2xl'
-        } shadow-md border border-black/8 select-none`}
+          mini ? 'rounded-lg' : 'rounded-2xl'
+        } border border-black/5 select-none`}
       >
         <div
           style={apertureStyle}
@@ -635,10 +735,11 @@ export const FilmFrame: React.FC<FilmFrameProps> = ({
 
   // --- 12. 120 Medium-Format Border ---
   if (frame === 'film-120-square') {
+    const p120 = mini ? 4 : Math.max(4, Math.round(thickness * 0.75));
     return wrapFrame(
       <div
-        style={frameSizeStyle}
-        className={`${cardBaseSize} flex flex-col bg-[#0e0d0c] ${mini ? 'p-1' : 'p-2'} shadow-lg relative select-none`}
+        style={{ ...frameSizeStyle, padding: `${p120}px` }}
+        className={`${cardBaseSize} flex flex-col bg-[#0e0d0c] shadow-lg relative select-none`}
       >
         <div className={`relative ${apFlexClass} flex items-stretch`}>
           <div className="pointer-events-none absolute -left-1 top-1/4 w-0.5 h-3 bg-amber-400/75 rounded-full" />
@@ -664,12 +765,11 @@ export const FilmFrame: React.FC<FilmFrameProps> = ({
 
   // --- 13. Distressed Darkroom Negative Scan ---
   if (frame === 'film-darkroom-negative') {
+    const pNeg = mini ? 3 : Math.max(3, Math.round(thickness * 0.5));
     return wrapFrame(
       <div
-        style={frameSizeStyle}
-        className={`${cardBaseSize} flex flex-col bg-[#151413] ${
-          mini ? 'p-[3px]' : 'p-[5px]'
-        } rounded-[4px] shadow-lg relative select-none`}
+        style={{ ...frameSizeStyle, padding: `${pNeg}px` }}
+        className={`${cardBaseSize} flex flex-col bg-[#151413] rounded-[4px] shadow-lg relative select-none`}
       >
         <div
           style={{

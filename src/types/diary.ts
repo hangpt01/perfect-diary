@@ -6,6 +6,7 @@ export type PaperPattern = 'none' | 'dot' | 'grid' | 'lined' | 'watercolor' | 's
 
 export type FilmFrameStyle =
   | 'white-gallery'
+  | 'page-match-frame'
   | 'polaroid'
   | 'film-white-35mm'
   | 'pastel-pink-frame'
@@ -114,6 +115,7 @@ export interface PhotoBlock extends BaseBlock {
   filmNumber?: string; // e.g. "23A"
   naturalAspect?: number; // naturalWidth / naturalHeight to preserve original shape
   crop?: PhotoCropRect; // Non-destructive interactive crop box (any ratio!)
+  borderThickness?: number; // 4..28 px border padding thickness (default 12)
   imageFit?: 'contain' | 'cover'; // default 'contain' = never crops!
   zoom?: number; // 1..2.5 when framing/cropping
   focusX?: number; // 0..100 horizontal crop focus (%)

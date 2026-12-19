@@ -22,6 +22,7 @@ import type {
   CoverPresetId,
   DiaryEntry,
   FilmFrameStyle,
+  PageStyle,
   PaperPattern,
   PhotoBlock,
   SavedTextDefaults,
@@ -480,6 +481,7 @@ export const StyleStudio: React.FC<StyleStudioProps> = ({
                 block={selectedBlock}
                 date={entry.date}
                 coverPresetId={coverPresetId}
+                pageStyle={entry.style}
                 onOpenCrop={() => onOpenCropPhoto(selectedBlock.id)}
                 onChange={(next) => updateSelectedBlock(() => next)}
               />
@@ -769,9 +771,10 @@ const PhotoBlockControls: React.FC<{
   block: PhotoBlock;
   date: string;
   coverPresetId: CoverPresetId;
+  pageStyle: PageStyle;
   onOpenCrop: () => void;
   onChange: (next: PhotoBlock) => void;
-}> = ({ block, date, coverPresetId, onOpenCrop, onChange }) => {
+}> = ({ block, date, coverPresetId, pageStyle, onOpenCrop, onChange }) => {
   const livePhotoUrl = useMediaUrl(date, block.filename);
   const previewSrc = livePhotoUrl || SAMPLE_PREVIEW_SVG;
   const lightFrames = FILM_FRAME_OPTIONS.filter((f) => f.category === 'light');
@@ -926,9 +929,37 @@ const PhotoBlockControls: React.FC<{
         )}
       </div>
 
-      {/* Visual Thumbnail Preview Grid: Light, Pastel & Cover-Matched Borders */}
+      {/* Border Thickness Control */}
+      {block.frame !== 'clean' &&
+        block.frame !== 'film-35mm-horizontal' &&
+        block.frame !== 'film-35mm-strip' &&
+        block.frame !== 'film-white-35mm' &&
+        block.frame !== 'film-vertical-gate' && (
+          <div className="p-3 rounded-2xl bg-stone-50/90 border border-stone-200/80 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-semibold text-stone-700">Border Thickness</span>
+              <span className="text-stone-500 font-mono">{block.borderThickness ?? 12}px</span>
+            </div>
+            <input
+              type="range"
+              min={4}
+              max={28}
+              step={1}
+              value={block.borderThickness ?? 12}
+              onChange={(e) => onChange({ ...block, borderThickness: Number(e.target.value) })}
+              className="w-full accent-rose-300"
+            />
+            <div className="flex justify-between text-[10px] text-stone-400">
+              <span>Slim</span>
+              <span>Medium</span>
+              <span>Thick</span>
+            </div>
+          </div>
+        )}
+
+      {/* Visual Thumbnail Preview Grid: Light, Pastel & Harmonized Borders */}
       <div>
-        <div className="font-semibold text-stone-700 mb-2">White, Pastel &amp; Cover Borders</div>
+        <div className="font-semibold text-stone-700 mb-2">White, Pastel &amp; Theme Borders</div>
         <div className="grid grid-cols-3 gap-2">
           {lightFrames.map((opt) => {
             const active = block.frame === opt.id;
@@ -948,6 +979,7 @@ const PhotoBlockControls: React.FC<{
                     src={previewSrc}
                     frame={opt.id}
                     coverPresetId={coverPresetId}
+                    pageStyle={pageStyle}
                     mini
                   />
                 </div>

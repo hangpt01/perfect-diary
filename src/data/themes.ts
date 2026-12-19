@@ -590,11 +590,12 @@ export const FILM_FRAME_OPTIONS: Array<{
   name: string;
   category: 'light' | 'film';
 }> = [
-  // Light, White, Pastel & Cover-Matched Borders (Prioritized!)
+  // Light, White, Pastel & Harmonized Borders (Prioritized!)
   { id: 'white-gallery', name: 'Crisp White', category: 'light' },
+  { id: 'page-match-frame', name: 'Match Page', category: 'light' },
+  { id: 'theme-match-frame', name: 'Match Cover', category: 'light' },
   { id: 'polaroid', name: 'Cream Polaroid', category: 'light' },
   { id: 'film-white-35mm', name: 'White 35mm Film', category: 'light' },
-  { id: 'theme-match-frame', name: 'Match Cover', category: 'light' },
   { id: 'pastel-pink-frame', name: 'Pastel Blush', category: 'light' },
   { id: 'pastel-blue-frame', name: 'Pastel Sky', category: 'light' },
   { id: 'pastel-green-frame', name: 'Pastel Mint', category: 'light' },
