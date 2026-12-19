@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Upload } from 'lucide-react';
+import { Upload, Plus, Trash2 } from 'lucide-react';
 import type {
   CanvasBlock as CanvasBlockType,
   DiaryEntry,
@@ -13,6 +13,8 @@ import { CanvasBlock } from './CanvasBlock';
 
 interface NotebookSpreadProps {
   entry: DiaryEntry;
+  pageIndex: number;
+  totalPages: number;
   selectedBlockId: string | null;
   transitionMode: TransitionMode;
   navDirection: 'next' | 'prev' | null;
@@ -20,6 +22,9 @@ interface NotebookSpreadProps {
   turningLeafBg?: string;
   captureRef?: React.RefObject<HTMLDivElement | null>;
   isExporting?: boolean;
+  onSelectPage: (index: number) => void;
+  onAddPage: () => void;
+  onDeletePage: (index: number) => void;
   onSelectBlock: (id: string | null) => void;
   onUpdateEntry: (updater: (prev: DiaryEntry) => DiaryEntry) => void;
   onDropFiles: (files: FileList) => void;
@@ -36,6 +41,8 @@ function formatReadableDate(dateStr: string): { weekday: string; full: string } 
 
 export const NotebookSpread: React.FC<NotebookSpreadProps> = ({
   entry,
+  pageIndex,
+  totalPages,
   selectedBlockId,
   transitionMode,
   navDirection,
@@ -43,6 +50,9 @@ export const NotebookSpread: React.FC<NotebookSpreadProps> = ({
   turningLeafBg,
   captureRef,
   isExporting,
+  onSelectPage,
+  onAddPage,
+  onDeletePage,
   onSelectBlock,
   onUpdateEntry,
   onDropFiles,
@@ -201,6 +211,7 @@ export const NotebookSpread: React.FC<NotebookSpreadProps> = ({
         <div className="min-w-0 flex-1">
           <div className="text-[11px] uppercase tracking-[0.18em] opacity-65 font-medium">
             {weekday} · {full}
+            {totalPages > 1 ? ` · Page ${pageIndex + 1} of ${totalPages}` : ''}
           </div>
           <input
             type="text"
@@ -270,6 +281,63 @@ export const NotebookSpread: React.FC<NotebookSpreadProps> = ({
             <Upload className="w-8 h-8" />
             <p className="font-medium text-sm">Drop full-resolution photos anywhere onto today&apos;s spread</p>
           </div>
+        )}
+      </div>
+
+      {/* Multi-Page Bar for Same Date (Page 1, Page 2, + Add Page) */}
+      <div
+        className={`relative z-30 px-5 sm:px-7 py-2.5 border-t flex flex-wrap items-center justify-between gap-2 text-xs ${
+          isDark ? 'border-white/10 bg-black/15' : 'border-black/6 bg-white/30'
+        } backdrop-blur-xs`}
+      >
+        <div className="flex flex-wrap items-center gap-1.5">
+          {Array.from({ length: totalPages }).map((_, idx) => {
+            const active = idx === pageIndex;
+            return (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => onSelectPage(idx)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-all cursor-pointer ${
+                  active
+                    ? isDark
+                      ? 'bg-white/20 text-white shadow-2xs'
+                      : 'bg-stone-800 text-white shadow-2xs'
+                    : isDark
+                    ? 'bg-white/6 text-white/70 hover:bg-white/15'
+                    : 'bg-white/65 text-stone-600 hover:bg-white'
+                }`}
+              >
+                Page {idx + 1}
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={onAddPage}
+            title="Add another spread page for this same date"
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium border border-dashed transition-colors cursor-pointer ${
+              isDark
+                ? 'border-white/25 text-white/80 hover:bg-white/10'
+                : 'border-stone-400/60 text-stone-600 hover:bg-white/80 hover:border-rose-300'
+            }`}
+          >
+            <Plus className="w-3 h-3" />
+            Add Page
+          </button>
+        </div>
+
+        {totalPages > 1 && (
+          <button
+            type="button"
+            onClick={() => onDeletePage(pageIndex)}
+            title="Remove this extra page"
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] opacity-65 hover:opacity-100 hover:text-rose-500 transition-opacity cursor-pointer`}
+          >
+            <Trash2 className="w-3 h-3" />
+            <span>Remove Page {pageIndex + 1}</span>
+          </button>
         )}
       </div>
       </div>

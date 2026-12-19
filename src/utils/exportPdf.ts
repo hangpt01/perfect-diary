@@ -1,13 +1,22 @@
 import { domToJpeg } from 'modern-screenshot';
 import { jsPDF } from 'jspdf';
 
+export interface CapturedPageImage {
+  dataUrl: string;
+  widthPt: number;
+  heightPt: number;
+}
+
 /**
- * Captures the open notebook spread DOM node at crisp 3x Super-Retina resolution (~3480px wide)
- * so calligraphy text and full-resolution photos stay sharp even when zooming in on iPhone/iPad,
- * while high-quality JPEG encoding (0.94) keeps each PDF light (~1.5–2.5 MB).
+ * Waits for webfonts and all <img> tags inside `element` to finish loading/decoding,
+ * then captures a sharp high-DPI JPEG data URL.
  */
-export async function renderSpreadToPdfBlob(element: HTMLElement): Promise<Blob> {
-  // Wait for webfonts & full-resolution images to finish decoding before capture
+export async function captureElementToJpeg(
+  element: HTMLElement,
+  opts: { scale?: number; quality?: number } = {}
+): Promise<CapturedPageImage> {
+  const { scale = 2.5, quality = 0.93 } = opts;
+
   if (document.fonts?.ready) {
     await document.fonts.ready;
   }
@@ -24,31 +33,56 @@ export async function renderSpreadToPdfBlob(element: HTMLElement): Promise<Blob>
     )
   );
 
+  // One extra frame so decoded bitmaps paint cleanly
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
   const rect = element.getBoundingClientRect();
   const widthPx = Math.max(1, Math.round(rect.width));
   const heightPx = Math.max(1, Math.round(rect.height));
 
   const dataUrl = await domToJpeg(element, {
-    scale: 3,
-    quality: 0.94,
+    scale,
+    quality,
     features: {
       removeControlCharacter: true,
     },
   });
 
-  // Match exact spread dimensions in PDF points (1px ≈ 0.75pt) with zero awkward cropping
-  const widthPt = Math.round(widthPx * 0.75);
-  const heightPt = Math.round(heightPx * 0.75);
+  return {
+    dataUrl,
+    widthPt: Math.round(widthPx * 0.75),
+    heightPt: Math.round(heightPx * 0.75),
+  };
+}
 
+/**
+ * Stitches one or more captured page images (Cover + Diary Spreads) into a single crisp PDF.
+ */
+export function buildMultiPagePdfBlob(pages: CapturedPageImage[]): Blob {
+  if (pages.length === 0) {
+    throw new Error('No pages to include in PDF');
+  }
+  const first = pages[0];
   const pdf = new jsPDF({
-    orientation: widthPt >= heightPt ? 'landscape' : 'portrait',
+    orientation: first.widthPt >= first.heightPt ? 'landscape' : 'portrait',
     unit: 'pt',
-    format: [widthPt, heightPt],
+    format: [first.widthPt, first.heightPt],
     compress: true,
   });
 
-  pdf.addImage(dataUrl, 'JPEG', 0, 0, widthPt, heightPt, undefined, 'MEDIUM');
+  pages.forEach((p, idx) => {
+    if (idx > 0) {
+      pdf.addPage([p.widthPt, p.heightPt], p.widthPt >= p.heightPt ? 'landscape' : 'portrait');
+    }
+    pdf.addImage(p.dataUrl, 'JPEG', 0, 0, p.widthPt, p.heightPt, undefined, 'MEDIUM');
+  });
+
   return pdf.output('blob');
+}
+
+export async function renderSpreadToPdfBlob(element: HTMLElement): Promise<Blob> {
+  const captured = await captureElementToJpeg(element, { scale: 3, quality: 0.94 });
+  return buildMultiPagePdfBlob([captured]);
 }
 
 export function triggerBlobDownload(blob: Blob, filename: string) {

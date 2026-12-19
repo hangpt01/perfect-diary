@@ -482,12 +482,19 @@ class GoogleDriveStorage {
       try {
         const entry = await this.readEntryFromFolder(f.id);
         if (!entry) continue;
+        const photoCount = entry.pages?.length
+          ? entry.pages.reduce(
+              (sum, p) => sum + p.blocks.filter((b) => b.type === 'photo').length,
+              0
+            )
+          : entry.blocks.filter((b) => b.type === 'photo').length;
         summaries.push({
           date: entry.date,
           title: entry.title,
           mood: entry.mood,
           updatedAt: entry.updatedAt,
-          photoCount: entry.blocks.filter((b) => b.type === 'photo').length,
+          photoCount,
+          pageCount: entry.pages?.length || 1,
           recordingCount: entry.recordings?.length || 0,
           presetId: entry.style?.presetId || 'botanical',
         });
@@ -508,12 +515,19 @@ class GoogleDriveStorage {
   private async updateIndexSummary(entry: DiaryEntry) {
     try {
       const { entries } = await this.listEntries();
+      const photoCount = entry.pages?.length
+        ? entry.pages.reduce(
+            (sum, p) => sum + p.blocks.filter((b) => b.type === 'photo').length,
+            0
+          )
+        : entry.blocks.filter((b) => b.type === 'photo').length;
       const summary: DiaryEntrySummary = {
         date: entry.date,
         title: entry.title,
         mood: entry.mood,
         updatedAt: entry.updatedAt,
-        photoCount: entry.blocks.filter((b) => b.type === 'photo').length,
+        photoCount,
+        pageCount: entry.pages?.length || 1,
         recordingCount: entry.recordings?.length || 0,
         presetId: entry.style?.presetId || 'botanical',
       };
@@ -610,7 +624,8 @@ class GoogleDriveStorage {
 
   async exportPdf(
     date: string,
-    pdfBlob: Blob
+    pdfBlob: Blob,
+    customFilename?: string
   ): Promise<{
     filename: string;
     primaryPath: string;
@@ -618,7 +633,8 @@ class GoogleDriveStorage {
     mirrored: boolean;
   }> {
     await this.ensureBaseFolders();
-    const filename = `${date}.pdf`;
+    const rawName = (customFilename || `${date}.pdf`).replace(/[^a-zA-Z0-9._ -]/g, '_');
+    const filename = rawName.endsWith('.pdf') ? rawName : `${rawName}.pdf`;
     await this.upsertFile(this.pdfsFolderId!, filename, pdfBlob, 'application/pdf');
     return {
       filename,

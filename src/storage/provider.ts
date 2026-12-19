@@ -102,10 +102,10 @@ export const storage = {
     return `/media/${date}/${encodeURIComponent(filename)}`;
   },
 
-  exportPdf: async (date: string, pdfBlob: Blob) =>
+  exportPdf: async (date: string, pdfBlob: Blob, customFilename?: string) =>
     currentMode === 'gdrive'
-      ? googleDriveStorage.exportPdf(date, pdfBlob)
-      : localApi.exportPdf(date, pdfBlob),
+      ? googleDriveStorage.exportPdf(date, pdfBlob, customFilename)
+      : localApi.exportPdf(date, pdfBlob, customFilename),
 
   polishText: async (text: string) =>
     currentMode === 'gdrive' ? googleDriveStorage.polishText(text) : localApi.polishText(text),

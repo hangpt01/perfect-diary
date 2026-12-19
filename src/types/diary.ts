@@ -114,12 +114,19 @@ export interface VoiceRecording {
   label: string;
 }
 
+export interface DiaryPage {
+  id: string;
+  style: PageStyle;
+  blocks: CanvasBlock[];
+}
+
 export interface DiaryEntry {
   date: string; // YYYY-MM-DD
   title: string;
   mood: MoodId | null;
-  style: PageStyle;
-  blocks: CanvasBlock[];
+  style: PageStyle; // Mirrors pages[0].style for backward compatibility
+  blocks: CanvasBlock[]; // Mirrors pages[0].blocks for backward compatibility
+  pages?: DiaryPage[]; // Supports 1, 2, 3+ pages on the same date!
   recordings: VoiceRecording[];
   createdAt: string;
   updatedAt: string;
@@ -131,6 +138,7 @@ export interface DiaryEntrySummary {
   mood: MoodId | null;
   updatedAt: string;
   photoCount: number;
+  pageCount?: number;
   recordingCount: number;
   presetId: ThemePresetId;
 }

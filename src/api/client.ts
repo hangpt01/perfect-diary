@@ -70,9 +70,11 @@ export const api = {
     );
   },
 
-  exportPdf: (date: string, pdfBlob: Blob) => {
+  exportPdf: (date: string, pdfBlob: Blob, customFilename?: string) => {
     const fd = new FormData();
-    fd.append('file', pdfBlob, `${date}.pdf`);
+    const fname = customFilename || `${date}.pdf`;
+    fd.append('file', pdfBlob, fname);
+    if (customFilename) fd.append('filename', fname);
     return request<{
       filename: string;
       primaryPath: string;

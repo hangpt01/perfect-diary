@@ -11,8 +11,6 @@ import {
   HardDrive,
   BookMarked,
   FileDown,
-  Check,
-  X,
   RefreshCw,
 } from 'lucide-react';
 import type {
@@ -49,7 +47,8 @@ import { LockScreen } from './components/LockScreen';
 import { DiaryCover } from './components/DiaryCover';
 import { PresetGalleryModal } from './components/PresetGalleryModal';
 import { CloudSignIn } from './components/CloudSignIn';
-import { renderSpreadToPdfBlob, triggerBlobDownload } from './utils/exportPdf';
+import { ExportPdfModal } from './components/ExportPdfModal';
+import { createExtraPage, normalizeEntryPages } from './utils/entryPages';
 
 function todaySlug(): string {
   const now = new Date();
@@ -93,15 +92,23 @@ function createBlankEntry(
     italic: rememberedText?.italic,
     highlightColor: rememberedText?.highlightColor,
   };
+  const pageStyle = {
+    ...style,
+    defaultFontId: chosenFont,
+  };
   return {
     date,
     title: '',
     mood: null,
-    style: {
-      ...style,
-      defaultFontId: chosenFont,
-    },
+    style: pageStyle,
     blocks: [initialTextBlock],
+    pages: [
+      {
+        id: 'page-1',
+        style: pageStyle,
+        blocks: [initialTextBlock],
+      },
+    ],
     recordings: [],
     createdAt: now,
     updatedAt: now,
@@ -120,6 +127,7 @@ export const App: React.FC = () => {
 
   const [currentDate, setCurrentDate] = useState<string>(todaySlug());
   const [entry, setEntry] = useState<DiaryEntry | null>(null);
+  const [activePageIndex, setActivePageIndex] = useState(0);
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
 
   const [navDirection, setNavDirection] = useState<'next' | 'prev' | null>(null);
@@ -129,17 +137,12 @@ export const App: React.FC = () => {
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [presetGalleryOpen, setPresetGalleryOpen] = useState(false);
+  const [exportPdfOpen, setExportPdfOpen] = useState(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'mirrored'>('idle');
   const [refreshingCloud, setRefreshingCloud] = useState(false);
-  const [isExportingPdf, setIsExportingPdf] = useState(false);
-  const [pdfToast, setPdfToast] = useState<{
-    filename: string;
-    mirrored: boolean;
-    blob: Blob;
-  } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const spreadCaptureRef = useRef<HTMLDivElement | null>(null);
+  const pendingJumpToLastPageRef = useRef(false);
   const saveTimerRef = useRef<number | null>(null);
   const textStyleSaveTimerRef = useRef<number | null>(null);
   const dirtyRef = useRef(false);
@@ -190,7 +193,7 @@ export const App: React.FC = () => {
       try {
         const existing = await storage.getEntry(currentDate);
         if (cancelled) return;
-        const loaded =
+        const rawLoaded =
           existing ||
           createBlankEntry(
             currentDate,
@@ -198,9 +201,16 @@ export const App: React.FC = () => {
             settings.defaultFontId || 'dancing',
             settings.lastTextStyle
           );
+        const loaded = normalizeEntryPages(rawLoaded);
+        const startPageIdx = pendingJumpToLastPageRef.current
+          ? Math.max(0, loaded.pages.length - 1)
+          : 0;
+        pendingJumpToLastPageRef.current = false;
+
         dirtyRef.current = false;
         setEntry(loaded);
-        setSelectedBlockId(loaded.blocks[0]?.id || null);
+        setActivePageIndex(startPageIdx);
+        setSelectedBlockId(loaded.pages[startPageIdx]?.blocks[0]?.id || null);
         setSaveState('idle');
       } catch (err) {
         console.error('Failed to load entry:', err);
@@ -212,7 +222,7 @@ export const App: React.FC = () => {
     };
   }, [currentDate, lockStatus?.unlocked, settings?.defaultPresetId]);
 
-  // Debounced autosave to local folder + Google Drive mirror
+  // Debounced autosave to local folder or Google Drive
   const persistEntry = useCallback(
     async (toSave: DiaryEntry) => {
       setSaveState('saving');
@@ -227,11 +237,29 @@ export const App: React.FC = () => {
     [refreshSummaries]
   );
 
+  // Active-page-aware entry updater (maps style/blocks edits to entry.pages[activePageIndex])
   const updateEntry = useCallback(
     (updater: (prev: DiaryEntry) => DiaryEntry) => {
       setEntry((prev) => {
         if (!prev) return prev;
-        const next = updater(prev);
+        const normalized = normalizeEntryPages(prev);
+        const safeIdx = Math.min(activePageIndex, normalized.pages.length - 1);
+        const currentPage = normalized.pages[safeIdx];
+        const pageView: DiaryEntry = {
+          ...normalized,
+          style: currentPage.style,
+          blocks: currentPage.blocks,
+        };
+        const edited = updater(pageView);
+        const nextPages = normalized.pages.map((p, idx) =>
+          idx === safeIdx ? { ...p, style: edited.style, blocks: edited.blocks } : p
+        );
+        const next: DiaryEntry = {
+          ...edited,
+          pages: nextPages,
+          style: nextPages[0].style,
+          blocks: nextPages[0].blocks,
+        };
         dirtyRef.current = true;
         if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
         saveTimerRef.current = window.setTimeout(() => {
@@ -240,7 +268,7 @@ export const App: React.FC = () => {
         return next;
       });
     },
-    [persistEntry]
+    [activePageIndex, persistEntry]
   );
 
   // Remember last-used text font/size/format for future text boxes & pages
@@ -254,22 +282,107 @@ export const App: React.FC = () => {
 
   // Horizontal date navigation with realistic turning-leaf background snapshot
   const goToDate = useCallback(
-    (nextSlug: string) => {
+    (nextSlug: string, jumpToLastPage = false) => {
       if (nextSlug === currentDate) return;
       if (entry) {
-        setTurningLeafBg(buildPageBackgroundCss(entry.style));
+        const normalized = normalizeEntryPages(entry);
+        const curPage = normalized.pages[Math.min(activePageIndex, normalized.pages.length - 1)];
+        setTurningLeafBg(buildPageBackgroundCss(curPage.style));
         if (dirtyRef.current) {
           if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
           persistEntry(entry);
           dirtyRef.current = false;
         }
       }
+      pendingJumpToLastPageRef.current = jumpToLastPage;
       setNavDirection(nextSlug > currentDate ? 'next' : 'prev');
       setNavKey((k) => k + 1);
       setCurrentDate(nextSlug);
     },
-    [currentDate, entry, persistEntry]
+    [activePageIndex, currentDate, entry, persistEntry]
   );
+
+  // Switch between multiple pages on the same date with 3D Page Turn!
+  const goToPageOnCurrentDate = useCallback(
+    (nextIdx: number) => {
+      if (!entry || nextIdx === activePageIndex) return;
+      const normalized = normalizeEntryPages(entry);
+      if (nextIdx < 0 || nextIdx >= normalized.pages.length) return;
+      const curPage = normalized.pages[Math.min(activePageIndex, normalized.pages.length - 1)];
+      setTurningLeafBg(buildPageBackgroundCss(curPage.style));
+      setNavDirection(nextIdx > activePageIndex ? 'next' : 'prev');
+      setNavKey((k) => k + 1);
+      setActivePageIndex(nextIdx);
+      setSelectedBlockId(normalized.pages[nextIdx]?.blocks[0]?.id || null);
+    },
+    [activePageIndex, entry]
+  );
+
+  // Step backward/forward seamlessly across multi-page days AND adjacent dates
+  const stepPrev = useCallback(() => {
+    if (activePageIndex > 0) {
+      goToPageOnCurrentDate(activePageIndex - 1);
+    } else {
+      goToDate(shiftDate(currentDate, -1), true);
+    }
+  }, [activePageIndex, currentDate, goToDate, goToPageOnCurrentDate]);
+
+  const stepNext = useCallback(() => {
+    const total = entry ? normalizeEntryPages(entry).pages.length : 1;
+    if (activePageIndex < total - 1) {
+      goToPageOnCurrentDate(activePageIndex + 1);
+    } else {
+      goToDate(shiftDate(currentDate, 1), false);
+    }
+  }, [activePageIndex, currentDate, entry, goToDate, goToPageOnCurrentDate]);
+
+  // Add another page to the same date!
+  const handleAddPageToDate = () => {
+    if (!entry || !settings) return;
+    const normalized = normalizeEntryPages(entry);
+    const curPage = normalized.pages[Math.min(activePageIndex, normalized.pages.length - 1)];
+    const extra = createExtraPage(
+      curPage.style,
+      settings.defaultFontId || 'dancing',
+      settings.lastTextStyle
+    );
+    const nextPages = [...normalized.pages, extra];
+    const nextEntry: DiaryEntry = {
+      ...normalized,
+      pages: nextPages,
+      style: nextPages[0].style,
+      blocks: nextPages[0].blocks,
+    };
+    setTurningLeafBg(buildPageBackgroundCss(curPage.style));
+    setNavDirection('next');
+    setNavKey((k) => k + 1);
+    setEntry(nextEntry);
+    setActivePageIndex(nextPages.length - 1);
+    setSelectedBlockId(extra.blocks[0]?.id || null);
+    dirtyRef.current = true;
+    persistEntry(nextEntry);
+  };
+
+  // Remove an extra page from the current date
+  const handleDeletePageFromDate = (idxToRemove: number) => {
+    if (!entry) return;
+    const normalized = normalizeEntryPages(entry);
+    if (normalized.pages.length <= 1) return;
+    if (!window.confirm(`Remove Page ${idxToRemove + 1} from ${entry.date}?`)) return;
+    const nextPages = normalized.pages.filter((_, i) => i !== idxToRemove);
+    const nextIdx = Math.max(0, Math.min(idxToRemove, nextPages.length - 1));
+    const nextEntry: DiaryEntry = {
+      ...normalized,
+      pages: nextPages,
+      style: nextPages[0].style,
+      blocks: nextPages[0].blocks,
+    };
+    setEntry(nextEntry);
+    setActivePageIndex(nextIdx);
+    setSelectedBlockId(nextPages[nextIdx]?.blocks[0]?.id || null);
+    dirtyRef.current = true;
+    persistEntry(nextEntry);
+  };
 
   // Keyboard shortcuts: Alt+Left / Alt+Right to flip pages
   useEffect(() => {
@@ -277,24 +390,38 @@ export const App: React.FC = () => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.altKey && e.key === 'ArrowLeft') {
         e.preventDefault();
-        goToDate(shiftDate(currentDate, -1));
+        stepPrev();
       } else if (e.altKey && e.key === 'ArrowRight') {
         e.preventDefault();
-        goToDate(shiftDate(currentDate, 1));
+        stepNext();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [currentDate, goToDate, isBookOpen]);
+  }, [isBookOpen, stepNext, stepPrev]);
 
-  // Add Text Block preserving user's previously chosen font & style!
+  // Active spread view for the currently selected page of this date
+  const normalizedEntry = entry ? normalizeEntryPages(entry) : null;
+  const totalPagesForDate = normalizedEntry ? normalizedEntry.pages.length : 1;
+  const safePageIndex = normalizedEntry
+    ? Math.min(activePageIndex, normalizedEntry.pages.length - 1)
+    : 0;
+  const activePageView: DiaryEntry | null = normalizedEntry
+    ? {
+        ...normalizedEntry,
+        style: normalizedEntry.pages[safePageIndex].style,
+        blocks: normalizedEntry.pages[safePageIndex].blocks,
+      }
+    : null;
+
+  // Add Text Block preserving user's previously chosen font & style
   const handleAddTextBlock = () => {
-    if (!entry) return;
-    const maxZ = Math.max(1, ...entry.blocks.map((b) => b.zIndex));
+    if (!activePageView) return;
+    const maxZ = Math.max(1, ...activePageView.blocks.map((b) => b.zIndex));
     const remembered = settings?.lastTextStyle;
     const activeTextBlock =
-      entry.blocks.find((b) => b.id === selectedBlockId && b.type === 'text') ||
-      [...entry.blocks].reverse().find((b) => b.type === 'text');
+      activePageView.blocks.find((b) => b.id === selectedBlockId && b.type === 'text') ||
+      [...activePageView.blocks].reverse().find((b) => b.type === 'text');
 
     const inheritedFontId =
       remembered?.fontId ||
@@ -306,7 +433,7 @@ export const App: React.FC = () => {
       remembered?.align ||
       (activeTextBlock?.type === 'text' ? activeTextBlock.align : 'left');
     const inheritedColor =
-      activeTextBlock?.type === 'text' ? activeTextBlock.color : entry.style.defaultTextColor;
+      activeTextBlock?.type === 'text' ? activeTextBlock.color : activePageView.style.defaultTextColor;
 
     const block: TextBlock = {
       id: `text-${Date.now()}`,
@@ -332,8 +459,8 @@ export const App: React.FC = () => {
 
   // Add Minimal Static Icon
   const handleAddIconBlock = (iconId: string) => {
-    if (!entry) return;
-    const maxZ = Math.max(1, ...entry.blocks.map((b) => b.zIndex));
+    if (!activePageView) return;
+    const maxZ = Math.max(1, ...activePageView.blocks.map((b) => b.zIndex));
     const block: IconBlock = {
       id: `icon-${Date.now()}`,
       type: 'icon',
@@ -344,7 +471,7 @@ export const App: React.FC = () => {
       height: 11,
       rotation: Math.round(Math.random() * 14 - 7),
       zIndex: maxZ + 1,
-      color: entry.style.defaultTextColor,
+      color: activePageView.style.defaultTextColor,
       opacity: 0.78,
     };
     updateEntry((p) => ({ ...p, blocks: [...p.blocks, block] }));
@@ -353,25 +480,25 @@ export const App: React.FC = () => {
 
   // Upload Full-Resolution Photos
   const handleUploadPhotos = async (files: FileList) => {
-    if (!entry) return;
+    if (!activePageView) return;
     const imageFiles = Array.from(files).filter((f) => f.type.startsWith('image/'));
     if (imageFiles.length === 0) return;
 
     const defaultFrame: FilmFrameStyle =
-      entry.style.presetId === 'film35mm' || entry.style.presetId === 'midnight'
+      activePageView.style.presetId === 'film35mm' || activePageView.style.presetId === 'midnight'
         ? 'film-35mm-horizontal'
-        : entry.style.presetId === 'blackpink'
+        : activePageView.style.presetId === 'blackpink'
         ? 'film-vertical-gate'
-        : entry.style.presetId === 'buttercream' || entry.style.presetId === 'parisian'
+        : activePageView.style.presetId === 'buttercream' || activePageView.style.presetId === 'parisian'
         ? 'polaroid'
         : 'film-35mm-horizontal';
 
     for (let idx = 0; idx < imageFiles.length; idx++) {
       const file = imageFiles[idx];
       try {
-        const uploaded = await storage.uploadMedia(entry.date, file);
+        const uploaded = await storage.uploadMedia(activePageView.date, file);
         const offset = idx * 4;
-        const maxZ = Math.max(1, ...entry.blocks.map((b) => b.zIndex)) + idx + 1;
+        const maxZ = Math.max(1, ...activePageView.blocks.map((b) => b.zIndex)) + idx + 1;
         const photoBlock: PhotoBlock = {
           id: `photo-${Date.now()}-${idx}`,
           type: 'photo',
@@ -395,12 +522,12 @@ export const App: React.FC = () => {
     }
   };
 
-  // Append spoken or pasted text directly to active text block (preserving font!)
+  // Append spoken or pasted text directly to active text block
   const handleAppendText = (chunk: string) => {
-    if (!entry) return;
+    if (!activePageView) return;
     const targetBlock =
-      entry.blocks.find((b) => b.id === selectedBlockId && b.type === 'text') ||
-      entry.blocks.find((b) => b.type === 'text');
+      activePageView.blocks.find((b) => b.id === selectedBlockId && b.type === 'text') ||
+      activePageView.blocks.find((b) => b.type === 'text');
 
     if (targetBlock && targetBlock.type === 'text') {
       const sep = targetBlock.content.trim().length > 0 ? ' ' : '';
@@ -414,7 +541,7 @@ export const App: React.FC = () => {
       }));
       setSelectedBlockId(targetBlock.id);
     } else {
-      const maxZ = Math.max(1, ...entry.blocks.map((b) => b.zIndex));
+      const maxZ = Math.max(1, ...activePageView.blocks.map((b) => b.zIndex));
       const remembered = settings?.lastTextStyle;
       const newBlock: TextBlock = {
         id: `text-${Date.now()}`,
@@ -428,7 +555,7 @@ export const App: React.FC = () => {
         content: chunk,
         fontId: remembered?.fontId || settings?.defaultFontId || 'dancing',
         fontSize: remembered?.fontSize || 22,
-        color: entry.style.defaultTextColor,
+        color: activePageView.style.defaultTextColor,
         align: remembered?.align || 'left',
       };
       updateEntry((p) => ({ ...p, blocks: [...p.blocks, newBlock] }));
@@ -446,7 +573,7 @@ export const App: React.FC = () => {
       ]);
       setEntriesList(entries);
       if (existing) {
-        setEntry(existing);
+        setEntry(normalizeEntryPages(existing));
       }
     } catch (err) {
       console.error('Refresh failed:', err);
@@ -523,38 +650,13 @@ export const App: React.FC = () => {
     setLockStatus((prev) => (prev ? { ...prev, unlocked: false } : prev));
   };
 
-  const handleSaveAsPdf = async () => {
-    if (!entry || !spreadCaptureRef.current || isExportingPdf) return;
-    const prevSelected = selectedBlockId;
-    setIsExportingPdf(true);
-    setSelectedBlockId(null); // Hide selection outline & handles during snapshot
-    setPdfToast(null);
-
-    try {
-      // Save latest entry edits first so disk & Drive are up to date
-      if (dirtyRef.current) {
-        if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
-        await persistEntry(entry);
-        dirtyRef.current = false;
-      }
-
-      // Let React commit the deselected state cleanly before capturing
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-
-      const pdfBlob = await renderSpreadToPdfBlob(spreadCaptureRef.current);
-      const res = await storage.exportPdf(entry.date, pdfBlob);
-      setPdfToast({
-        filename: res.filename,
-        mirrored: res.mirrored,
-        blob: pdfBlob,
-      });
-    } catch (err) {
-      console.error('PDF export failed:', err);
-      alert(`Could not create PDF: ${err instanceof Error ? err.message : String(err)}`);
-    } finally {
-      setIsExportingPdf(false);
-      setSelectedBlockId(prevSelected);
+  const handleOpenExportPdf = async () => {
+    if (entry && dirtyRef.current) {
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+      await persistEntry(entry);
+      dirtyRef.current = false;
     }
+    setExportPdfOpen(true);
   };
 
   if (!storageMode) {
@@ -602,7 +704,7 @@ export const App: React.FC = () => {
     );
   }
 
-  // Show interactive Diary Cover first until tapped open!
+  // Show interactive Diary Cover first until tapped open
   if (!isBookOpen && settings) {
     return (
       <DiaryCover
@@ -617,9 +719,9 @@ export const App: React.FC = () => {
     );
   }
 
-  const selectedBlock = entry?.blocks.find((b) => b.id === selectedBlockId) || null;
-  const deskTheme = entry
-    ? buildHarmonizedDeskBackground(entry.style)
+  const selectedBlock = activePageView?.blocks.find((b) => b.id === selectedBlockId) || null;
+  const deskTheme = activePageView
+    ? buildHarmonizedDeskBackground(activePageView.style)
     : { bg: '#f3efe9', isDark: false };
 
   return (
@@ -642,7 +744,7 @@ export const App: React.FC = () => {
         }}
       />
 
-      {/* Top Navigation Chrome (harmonized with desk backdrop) */}
+      {/* Top Navigation Chrome */}
       <header
         className={`sticky top-0 z-40 backdrop-blur-md border-b px-4 sm:px-6 py-3 transition-colors duration-500 ${
           deskTheme.isDark
@@ -698,41 +800,16 @@ export const App: React.FC = () => {
             </div>
           </div>
 
-          {/* Center Horizontal Page Flipper */}
+          {/* Center Horizontal Page & Date Flipper */}
           <div className="flex items-center gap-1.5 bg-white/90 text-stone-800 border border-stone-200/80 rounded-full px-2 py-1 shadow-xs">
             <button
               type="button"
-              onClick={() => goToDate(shiftDate(currentDate, -1))}
-              title="Previous day (Alt + ←)"
+              onClick={stepPrev}
+              title="Previous page / day (Alt + ←)"
               className="p-1.5 rounded-full hover:bg-stone-100 text-stone-600 cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            {storageMode === 'gdrive' && (
-              <button
-                type="button"
-                onClick={handleRefreshFromCloud}
-                disabled={refreshingCloud}
-                title="Pull latest changes from Google Drive"
-                className="p-2 rounded-full bg-white/90 border border-stone-200/80 hover:border-rose-300 text-stone-700 cursor-pointer disabled:opacity-50"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${refreshingCloud ? 'animate-spin' : ''}`} />
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={handleSaveAsPdf}
-              disabled={isExportingPdf}
-              title="Save today's page as a clean PDF into your local + Google Drive PDFs folder"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/90 border border-stone-200/80 hover:border-rose-300 hover:bg-rose-50/50 text-xs font-medium text-stone-700 cursor-pointer disabled:opacity-50"
-            >
-              <FileDown className="w-3.5 h-3.5 text-rose-400" />
-              <span className="hidden sm:inline">
-                {isExportingPdf ? 'Saving PDF…' : 'Save PDF'}
-              </span>
-            </button>
-
             <button
               type="button"
               onClick={() => setCalendarOpen(true)}
@@ -740,11 +817,16 @@ export const App: React.FC = () => {
             >
               <Calendar className="w-3.5 h-3.5" />
               {currentDate}
+              {totalPagesForDate > 1 && (
+                <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-rose-100/80 text-rose-700">
+                  {safePageIndex + 1}/{totalPagesForDate}
+                </span>
+              )}
             </button>
             <button
               type="button"
-              onClick={() => goToDate(shiftDate(currentDate, 1))}
-              title="Next day (Alt + →)"
+              onClick={stepNext}
+              title="Next page / day (Alt + →)"
               className="p-1.5 rounded-full hover:bg-stone-100 text-stone-600 cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
@@ -805,15 +887,12 @@ export const App: React.FC = () => {
 
             <button
               type="button"
-              onClick={handleSaveAsPdf}
-              disabled={isExportingPdf}
-              title="Save today's page as a clean PDF into your local + Google Drive PDFs folder"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/90 border border-stone-200/80 hover:border-rose-300 hover:bg-rose-50/50 text-xs font-medium text-stone-700 cursor-pointer disabled:opacity-50"
+              onClick={handleOpenExportPdf}
+              title="Save today or a multi-day Diary Book (with Cover) as a PDF to Google Drive"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/90 border border-stone-200/80 hover:border-rose-300 hover:bg-rose-50/50 text-xs font-medium text-stone-700 cursor-pointer"
             >
               <FileDown className="w-3.5 h-3.5 text-rose-400" />
-              <span className="hidden sm:inline">
-                {isExportingPdf ? 'Saving PDF…' : 'Save PDF'}
-              </span>
+              <span className="hidden sm:inline">Save PDF</span>
             </button>
 
             <button
@@ -852,17 +931,20 @@ export const App: React.FC = () => {
       {/* Main Workspace: Spread + Aesthetic Style Studio */}
       <main className="flex-1 max-w-[1520px] w-full mx-auto px-4 sm:px-6 py-5 flex flex-col xl:flex-row items-start gap-5">
         <div className="flex-1 w-full min-w-0">
-          {entry && settings && (
+          {activePageView && settings && (
             <>
               <NotebookSpread
-                entry={entry}
+                entry={activePageView}
+                pageIndex={safePageIndex}
+                totalPages={totalPagesForDate}
                 selectedBlockId={selectedBlockId}
                 transitionMode={settings.transitionMode}
                 navDirection={navDirection}
                 navKey={navKey}
                 turningLeafBg={turningLeafBg}
-                captureRef={spreadCaptureRef}
-                isExporting={isExportingPdf}
+                onSelectPage={goToPageOnCurrentDate}
+                onAddPage={handleAddPageToDate}
+                onDeletePage={handleDeletePageFromDate}
                 onSelectBlock={setSelectedBlockId}
                 onUpdateEntry={updateEntry}
                 onDropFiles={handleUploadPhotos}
@@ -878,9 +960,9 @@ export const App: React.FC = () => {
           )}
         </div>
 
-        {entry && settings && (
+        {activePageView && settings && (
           <StyleStudio
-            entry={entry}
+            entry={activePageView}
             selectedBlock={selectedBlock}
             favoritePresets={settings.favoritePresets || DEFAULT_FAVORITE_PRESETS}
             globalDefaultFontId={settings.defaultFontId || 'dancing'}
@@ -896,56 +978,28 @@ export const App: React.FC = () => {
       </main>
 
       {/* Modals */}
-      {pdfToast && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-stone-900/95 text-white rounded-2xl shadow-2xl px-4 py-3 flex flex-wrap items-center gap-3 text-xs max-w-[92vw] backdrop-blur-md border border-white/10">
-          <span className="inline-flex items-center gap-1.5 font-medium text-emerald-300">
-            <Check className="w-4 h-4 shrink-0" />
-            {pdfToast.mirrored
-              ? `Saved PDFs/${pdfToast.filename} locally & to Google Drive!`
-              : `Saved PDFs/${pdfToast.filename} locally!`}
-          </span>
-          {!pdfToast.mirrored && (
-            <button
-              type="button"
-              onClick={() => {
-                setPdfToast(null);
-                setSettingsOpen(true);
-              }}
-              className="px-2.5 py-1 rounded-full bg-rose-300/25 hover:bg-rose-300/35 text-rose-200 font-medium cursor-pointer"
-            >
-              Connect Google Drive
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => triggerBlobDownload(pdfToast.blob, pdfToast.filename)}
-            className="px-2.5 py-1 rounded-full bg-white/12 hover:bg-white/20 text-white cursor-pointer"
-          >
-            Download copy
-          </button>
-          <button
-            type="button"
-            onClick={() => setPdfToast(null)}
-            className="p-1 text-stone-400 hover:text-white cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
+      {exportPdfOpen && normalizedEntry && settings && (
+        <ExportPdfModal
+          currentEntry={normalizedEntry}
+          entriesList={entriesList}
+          settings={settings}
+          onClose={() => setExportPdfOpen(false)}
+        />
       )}
 
       {calendarOpen && (
         <CalendarModal
           currentDate={currentDate}
           entries={entriesList}
-          onSelectDate={goToDate}
+          onSelectDate={(slug) => goToDate(slug, false)}
           onClose={() => setCalendarOpen(false)}
         />
       )}
 
-      {presetGalleryOpen && entry && settings && (
+      {presetGalleryOpen && activePageView && settings && (
         <PresetGalleryModal
           favoritePresets={settings.favoritePresets || DEFAULT_FAVORITE_PRESETS}
-          activePresetId={entry.style.presetId}
+          activePresetId={activePageView.style.presetId}
           onUpdateFavorites={handleUpdateFavorites}
           onApplyPreset={handleApplyPresetFromGallery}
           onClose={() => setPresetGalleryOpen(false)}

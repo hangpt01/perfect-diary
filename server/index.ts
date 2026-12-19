@@ -470,12 +470,19 @@ app.get('/api/entries', requireUnlocked, (_req, res) => {
     try {
       const entry = readEntryFromDisk(item.name);
       if (!entry) continue;
+      const photoCount = entry.pages?.length
+        ? entry.pages.reduce(
+            (sum, p) => sum + p.blocks.filter((b) => b.type === 'photo').length,
+            0
+          )
+        : entry.blocks.filter((b) => b.type === 'photo').length;
       summaries.push({
         date: entry.date,
         title: entry.title,
         mood: entry.mood,
         updatedAt: entry.updatedAt,
-        photoCount: entry.blocks.filter((b) => b.type === 'photo').length,
+        photoCount,
+        pageCount: entry.pages?.length || 1,
         recordingCount: entry.recordings?.length || 0,
         presetId: entry.style?.presetId || 'buttercream',
       });
@@ -655,10 +662,13 @@ app.post('/api/entries/:date/export-pdf', requireUnlocked, pdfUpload.single('fil
     return;
   }
 
-  const filename = `${date}.pdf`;
+  const filename = safeFilename(
+    (req.body?.filename as string) || `${date}.pdf`
+  );
+  const safeName = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
   const primaryPdfDir = path.join(getPrimaryDir(), 'PDFs');
   ensureDir(primaryPdfDir);
-  const primaryPdfPath = path.join(primaryPdfDir, filename);
+  const primaryPdfPath = path.join(primaryPdfDir, safeName);
   fs.writeFileSync(primaryPdfPath, req.file.buffer);
 
   let mirrored = false;
@@ -668,7 +678,7 @@ app.post('/api/entries/:date/export-pdf', requireUnlocked, pdfUpload.single('fil
     try {
       const mirrorPdfDir = path.join(mirror, 'PDFs');
       ensureDir(mirrorPdfDir);
-      mirrorPdfPath = path.join(mirrorPdfDir, filename);
+      mirrorPdfPath = path.join(mirrorPdfDir, safeName);
       fs.writeFileSync(mirrorPdfPath, req.file.buffer);
       mirrored = true;
     } catch (err) {
@@ -677,7 +687,7 @@ app.post('/api/entries/:date/export-pdf', requireUnlocked, pdfUpload.single('fil
   }
 
   res.json({
-    filename,
+    filename: safeName,
     primaryPath: primaryPdfPath,
     mirrorPath: mirrorPdfPath,
     mirrored,
