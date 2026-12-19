@@ -24,6 +24,8 @@ interface NotebookSpreadProps {
   turningLeafBg?: string;
   captureRef?: React.RefObject<HTMLDivElement | null>;
   isExporting?: boolean;
+  isLoadingPage?: boolean;
+  loadingDateLabel?: string;
   onSelectPage: (index: number) => void;
   onAddPage: () => void;
   onDeletePage: (index: number) => void;
@@ -53,6 +55,8 @@ export const NotebookSpread: React.FC<NotebookSpreadProps> = ({
   turningLeafBg,
   captureRef,
   isExporting,
+  isLoadingPage,
+  loadingDateLabel,
   onSelectPage,
   onAddPage,
   onDeletePage,
@@ -292,6 +296,18 @@ export const NotebookSpread: React.FC<NotebookSpreadProps> = ({
           <div className="absolute inset-3 rounded-xl border-2 border-dashed border-rose-300 bg-rose-50/80 backdrop-blur-sm flex flex-col items-center justify-center gap-2 z-50 text-stone-800">
             <Upload className="w-8 h-8" />
             <p className="font-medium text-sm">Drop full-resolution photos anywhere onto today&apos;s spread</p>
+          </div>
+        )}
+
+        {/* Friendly Cloud Loading Indicator (when fetching an uncached date after reload) */}
+        {isLoadingPage && (
+          <div className="absolute inset-0 z-50 bg-white/45 backdrop-blur-[2px] flex items-center justify-center p-4">
+            <div className="bg-white/95 border border-stone-200/90 shadow-lg rounded-2xl px-5 py-3 flex items-center gap-3 text-xs text-stone-700">
+              <span className="w-4 h-4 rounded-full border-2 border-rose-300 border-t-stone-700 animate-spin shrink-0" />
+              <span className="font-medium">
+                Loading {loadingDateLabel || entry.date} from Google Drive…
+              </span>
+            </div>
           </div>
         )}
       </div>

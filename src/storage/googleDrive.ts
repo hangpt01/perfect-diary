@@ -666,6 +666,19 @@ class GoogleDriveStorage {
     }
   }
 
+  /**
+   * Silently prefetches the most recent journaled days into memory right after sign-in
+   * (e.g. while viewing the Diary Cover) so flipping to yesterday or recent pages is 0ms instant!
+   */
+  async prefetchDates(dates: string[]): Promise<void> {
+    const toFetch = dates.filter((d) => !this.entryCache.has(d)).slice(-5);
+    if (toFetch.length === 0) return;
+    await this.ensureBaseFolders();
+    await Promise.all(
+      toFetch.map((date) => this.getEntry(date, false).catch(() => null))
+    );
+  }
+
   async getEntry(date: string, forceRefresh = false): Promise<DiaryEntry | null> {
     if (!forceRefresh && this.entryCache.has(date)) {
       return this.entryCache.get(date) ?? null;

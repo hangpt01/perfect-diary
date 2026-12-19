@@ -55,6 +55,11 @@ export const storage = {
     googleDriveStorage.signIn(clientId, opts),
   signOutCloud: (forgetAccount = false) => googleDriveStorage.signOut(forgetAccount),
   clearCloudCaches: () => googleDriveStorage.clearDataCaches(),
+  prefetchEntries: async (dates: string[]) => {
+    if (currentMode === 'gdrive') {
+      await googleDriveStorage.prefetchDates(dates);
+    }
+  },
 
   getLockStatus: async (): Promise<LockStatus> =>
     currentMode === 'gdrive' ? googleDriveStorage.getLockStatus() : localApi.getLockStatus(),

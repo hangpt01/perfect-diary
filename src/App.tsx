@@ -139,6 +139,7 @@ export const App: React.FC = () => {
   const [presetGalleryOpen, setPresetGalleryOpen] = useState(false);
   const [exportPdfOpen, setExportPdfOpen] = useState(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'mirrored'>('idle');
+  const [isLoadingEntry, setIsLoadingEntry] = useState(false);
   const [refreshingCloud, setRefreshingCloud] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -167,6 +168,12 @@ export const App: React.FC = () => {
     ]);
     setSettings(loadedSettings);
     setEntriesList(entries);
+
+    // Silently prefetch the 5 most recent journaled days in the background
+    // so flipping from today back to yesterday is 0ms instant even right after reload!
+    if (entries.length > 0) {
+      storage.prefetchEntries(entries.map((e) => e.date)).catch(() => {});
+    }
   }, []);
 
   useEffect(() => {
@@ -191,6 +198,11 @@ export const App: React.FC = () => {
     let cancelled = false;
 
     const load = async () => {
+      // Only show the loading spinner if fetching takes >120ms (keeps cached flips 100% flash-free!)
+      const spinnerTimer = window.setTimeout(() => {
+        if (!cancelled) setIsLoadingEntry(true);
+      }, 120);
+
       try {
         const existing = await storage.getEntry(currentDate);
         if (cancelled) return;
@@ -215,6 +227,9 @@ export const App: React.FC = () => {
         setSaveState('idle');
       } catch (err) {
         console.error('Failed to load entry:', err);
+      } finally {
+        window.clearTimeout(spinnerTimer);
+        if (!cancelled) setIsLoadingEntry(false);
       }
     };
     load();
@@ -981,6 +996,8 @@ export const App: React.FC = () => {
                 navDirection={navDirection}
                 navKey={navKey}
                 turningLeafBg={turningLeafBg}
+                isLoadingPage={isLoadingEntry}
+                loadingDateLabel={currentDate}
                 onSelectPage={goToPageOnCurrentDate}
                 onAddPage={handleAddPageToDate}
                 onDeletePage={handleDeletePageFromDate}
