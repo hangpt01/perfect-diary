@@ -94,6 +94,7 @@ interface PrintableDaySpreadProps {
   pageNumber: number;
   totalPagesForDay: number;
   photoUrls: Record<string, string>;
+  coverPresetId: CoverPresetId;
 }
 
 function formatReadableDate(dateStr: string): { weekday: string; full: string } {
@@ -111,6 +112,7 @@ export const PrintableDaySpread: React.FC<PrintableDaySpreadProps> = ({
   pageNumber,
   totalPagesForDay,
   photoUrls,
+  coverPresetId,
 }) => {
   const { weekday, full } = formatReadableDate(entry.date);
   const bgCss = buildPageBackgroundCss(page.style);
@@ -225,6 +227,11 @@ export const PrintableDaySpread: React.FC<PrintableDaySpreadProps> = ({
                 showCaption={block.showCaption}
                 filmNumber={block.filmNumber || '23A'}
                 alt={block.caption || 'Diary photo'}
+                imageFit={block.imageFit || 'contain'}
+                zoom={block.zoom || 1}
+                focusX={block.focusX ?? 50}
+                focusY={block.focusY ?? 50}
+                coverPresetId={coverPresetId}
               />
             )}
 

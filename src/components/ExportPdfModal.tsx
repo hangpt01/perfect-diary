@@ -421,6 +421,7 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = ({
                 pageNumber={renderJob.pageNumber}
                 totalPagesForDay={renderJob.totalPagesForDay}
                 photoUrls={renderJob.photoUrls}
+                coverPresetId={settings.coverPresetId || 'pastel-pink'}
               />
             )}
           </div>

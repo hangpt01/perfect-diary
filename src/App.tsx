@@ -479,25 +479,53 @@ export const App: React.FC = () => {
     setSelectedBlockId(block.id);
   };
 
-  // Upload Full-Resolution Photos
+  // Measure real natural image dimensions so we NEVER auto-crop uploaded photos!
+  const readImageAspect = (file: File): Promise<number> =>
+    new Promise((resolve) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const aspect = img.naturalWidth > 0 && img.naturalHeight > 0
+          ? img.naturalWidth / img.naturalHeight
+          : 1.33;
+        URL.revokeObjectURL(url);
+        resolve(aspect);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve(1.33);
+      };
+      img.src = url;
+    });
+
+  // Upload Full-Resolution Photos preserving exact original aspect ratio (no forced cropping!)
   const handleUploadPhotos = async (files: FileList) => {
     if (!activePageView) return;
     const imageFiles = Array.from(files).filter((f) => f.type.startsWith('image/'));
     if (imageFiles.length === 0) return;
 
-    const defaultFrame: FilmFrameStyle =
-      activePageView.style.presetId === 'film35mm' || activePageView.style.presetId === 'midnight'
-        ? 'film-35mm-horizontal'
-        : activePageView.style.presetId === 'blackpink'
-        ? 'film-vertical-gate'
-        : activePageView.style.presetId === 'buttercream' || activePageView.style.presetId === 'parisian'
-        ? 'polaroid'
-        : 'film-35mm-horizontal';
+    // Prioritize clean light white border by default!
+    const defaultFrame: FilmFrameStyle = 'white-gallery';
+    const spreadAspect = 1.6; // 16:10 notebook spread
 
     for (let idx = 0; idx < imageFiles.length; idx++) {
       const file = imageFiles[idx];
       try {
-        const uploaded = await storage.uploadMedia(activePageView.date, file);
+        const [naturalAspect, uploaded] = await Promise.all([
+          readImageAspect(file),
+          storage.uploadMedia(activePageView.date, file),
+        ]);
+
+        // Fit cleanly within max 42% width or 66% height while preserving exact original ratio
+        let widthPct = 38;
+        let heightPct = (widthPct * spreadAspect) / naturalAspect;
+        if (heightPct > 66) {
+          heightPct = 66;
+          widthPct = (heightPct * naturalAspect) / spreadAspect;
+        }
+        widthPct = Math.max(16, Math.min(44, Number(widthPct.toFixed(2))));
+        heightPct = Math.max(18, Math.min(68, Number(heightPct.toFixed(2))));
+
         const offset = idx * 4;
         const maxZ = Math.max(1, ...activePageView.blocks.map((b) => b.zIndex)) + idx + 1;
         const photoBlock: PhotoBlock = {
@@ -508,11 +536,16 @@ export const App: React.FC = () => {
           caption: '',
           showCaption: false,
           filmNumber: `${22 + idx}A`,
-          x: Math.min(60, 53 + offset),
-          y: Math.min(48, 12 + offset),
-          width: 38,
-          height: 48,
-          rotation: idx % 2 === 0 ? -1.5 : 1.5,
+          naturalAspect,
+          imageFit: 'contain',
+          zoom: 1,
+          focusX: 50,
+          focusY: 50,
+          x: Math.min(92 - widthPct, 52 + offset),
+          y: Math.min(90 - heightPct, 10 + offset),
+          width: widthPct,
+          height: heightPct,
+          rotation: idx % 2 === 0 ? -1 : 1,
           zIndex: maxZ,
         };
         updateEntry((p) => ({ ...p, blocks: [...p.blocks, photoBlock] }));
@@ -969,6 +1002,7 @@ export const App: React.FC = () => {
         {activePageView && settings && (
           <StyleStudio
             entry={activePageView}
+            coverPresetId={activeCoverId}
             selectedBlock={selectedBlock}
             favoritePresets={settings.favoritePresets || DEFAULT_FAVORITE_PRESETS}
             globalDefaultFontId={settings.defaultFontId || 'dancing'}

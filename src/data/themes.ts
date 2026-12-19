@@ -567,16 +567,24 @@ export const HIGHLIGHT_SWATCHES = [
 export const FILM_FRAME_OPTIONS: Array<{
   id: FilmFrameStyle;
   name: string;
-  desc: string;
+  category: 'light' | 'film';
 }> = [
-  { id: 'film-35mm-horizontal', name: '35mm Sprocket', desc: 'Top & bottom perforations + amber frame numbers' },
-  { id: 'film-35mm-strip', name: '35mm Film Strip', desc: 'Continuous cinema strip with rounded gate' },
-  { id: 'film-vertical-gate', name: 'Vertical Film Gate', desc: 'Portrait black border with amber barcode & ticks' },
-  { id: 'film-120-square', name: '120 Medium Format', desc: 'Crisp thin negative border + side exposure marks' },
-  { id: 'film-darkroom-negative', name: 'Darkroom Scan', desc: 'Subtle rough-edged analog negative rebate' },
-  { id: 'polaroid', name: 'Polaroid', desc: 'Classic instant photo border with bottom chin' },
-  { id: 'matte', name: 'Soft Matte', desc: 'Gallery paper mat with soft rounded frame' },
-  { id: 'clean', name: 'Borderless', desc: 'Pure full-bleed photograph' },
+  // Light, White, Pastel & Cover-Matched Borders (Prioritized!)
+  { id: 'white-gallery', name: 'Crisp White', category: 'light' },
+  { id: 'polaroid', name: 'Cream Polaroid', category: 'light' },
+  { id: 'film-white-35mm', name: 'White 35mm Film', category: 'light' },
+  { id: 'theme-match-frame', name: 'Match Cover', category: 'light' },
+  { id: 'pastel-pink-frame', name: 'Pastel Blush', category: 'light' },
+  { id: 'pastel-blue-frame', name: 'Pastel Sky', category: 'light' },
+  { id: 'pastel-lilac-frame', name: 'Pastel Lilac', category: 'light' },
+  { id: 'matte', name: 'Soft Rounded', category: 'light' },
+  { id: 'clean', name: 'Borderless', category: 'light' },
+  // Classic Dark Analog Film Borders
+  { id: 'film-35mm-horizontal', name: 'Black 35mm', category: 'film' },
+  { id: 'film-35mm-strip', name: 'Film Strip', category: 'film' },
+  { id: 'film-vertical-gate', name: 'Vertical Gate', category: 'film' },
+  { id: 'film-120-square', name: '120 Medium', category: 'film' },
+  { id: 'film-darkroom-negative', name: 'Darkroom Scan', category: 'film' },
 ];
 
 export function getPreset(presetId: ThemePresetId): ThemePreset {

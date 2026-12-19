@@ -13,9 +13,13 @@ import {
   Plus,
   LayoutGrid,
   Check,
+  Maximize2,
+  Crop,
+  RotateCcw,
 } from 'lucide-react';
 import type {
   CanvasBlock,
+  CoverPresetId,
   DiaryEntry,
   FilmFrameStyle,
   PaperPattern,
@@ -35,9 +39,12 @@ import {
   getPresetStyle,
 } from '../data/themes';
 import { DECORATIVE_ICONS } from '../data/icons';
+import { FilmFrame } from './FilmFrame';
+import { useMediaUrl } from '../hooks/useMediaUrl';
 
 interface StyleStudioProps {
   entry: DiaryEntry;
+  coverPresetId: CoverPresetId;
   selectedBlock: CanvasBlock | null;
   favoritePresets: ThemePresetId[];
   globalDefaultFontId: string;
@@ -62,6 +69,7 @@ const PATTERNS: Array<{ id: PaperPattern; label: string }> = [
 
 export const StyleStudio: React.FC<StyleStudioProps> = ({
   entry,
+  coverPresetId,
   selectedBlock,
   favoritePresets,
   globalDefaultFontId,
@@ -468,6 +476,8 @@ export const StyleStudio: React.FC<StyleStudioProps> = ({
             {selectedBlock?.type === 'photo' && (
               <PhotoBlockControls
                 block={selectedBlock}
+                date={entry.date}
+                coverPresetId={coverPresetId}
                 onChange={(next) => updateSelectedBlock(() => next)}
               />
             )}
@@ -746,62 +756,258 @@ const TextBlockControls: React.FC<{
   );
 };
 
+const SAMPLE_PREVIEW_SVG =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 84"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#CBE8FF"/><stop offset="62%" stop-color="#FBD8E8"/><stop offset="100%" stop-color="#FFE6C9"/></linearGradient></defs><rect width="120" height="84" fill="url(#g)"/><circle cx="88" cy="24" r="10" fill="#FFFDF5" opacity="0.9"/><path d="M0 60 Q32 46 66 58 T120 52 L120 84 L0 84 Z" fill="#9BB3A8" opacity="0.65"/></svg>`
+  );
+
 const PhotoBlockControls: React.FC<{
   block: PhotoBlock;
+  date: string;
+  coverPresetId: CoverPresetId;
   onChange: (next: PhotoBlock) => void;
-}> = ({ block, onChange }) => (
-  <div className="space-y-4">
-    <div>
-      <div className="font-semibold text-stone-700 mb-2">Film &amp; Photo Borders</div>
-      <div className="space-y-1.5">
-        {FILM_FRAME_OPTIONS.map((opt) => {
-          const active = block.frame === opt.id;
-          return (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => onChange({ ...block, frame: opt.id as FilmFrameStyle })}
-              className={`w-full text-left p-2.5 rounded-xl border transition-all cursor-pointer ${
-                active
-                  ? 'border-rose-300 bg-rose-50/40 ring-1 ring-rose-200'
-                  : 'border-stone-200 bg-white hover:border-stone-300'
-              }`}
-            >
-              <div className="font-medium text-stone-800">{opt.name}</div>
-              <div className="text-[11px] text-stone-500">{opt.desc}</div>
-            </button>
-          );
-        })}
-      </div>
-    </div>
+}> = ({ block, date, coverPresetId, onChange }) => {
+  const livePhotoUrl = useMediaUrl(date, block.filename);
+  const previewSrc = livePhotoUrl || SAMPLE_PREVIEW_SVG;
+  const lightFrames = FILM_FRAME_OPTIONS.filter((f) => f.category === 'light');
+  const darkFrames = FILM_FRAME_OPTIONS.filter((f) => f.category === 'film');
 
-    <div className="space-y-2">
-      <label className="flex items-center justify-between text-stone-700 font-medium">
-        <span>Show Caption</span>
-        <input
-          type="checkbox"
-          checked={block.showCaption}
-          onChange={(e) => onChange({ ...block, showCaption: e.target.checked })}
-          className="accent-rose-300 w-4 h-4"
-        />
-      </label>
-      <input
-        type="text"
-        value={block.caption}
-        onChange={(e) => onChange({ ...block, caption: e.target.value })}
-        placeholder="Write a sweet photo caption..."
-        className="w-full rounded-xl border border-stone-200 px-3 py-2 text-stone-800 outline-none focus:border-rose-300"
-      />
-      <div className="flex items-center gap-2">
-        <span className="text-stone-500 shrink-0">Film Roll #</span>
+  const currentFit = block.imageFit || 'contain';
+  const currentZoom = block.zoom || 1;
+  const currentFocusX = block.focusX ?? 50;
+  const currentFocusY = block.focusY ?? 50;
+
+  const snapToOriginalRatio = () => {
+    const aspect = block.naturalAspect || 1.33;
+    // Spread canvas is 16:10 (aspect = 1.6)
+    const spreadAspect = 1.6;
+    const targetH = Math.max(16, Math.min(76, Number(((block.width * spreadAspect) / aspect).toFixed(2))));
+    const targetW = Math.max(14, Math.min(84, Number(((targetH * aspect) / spreadAspect).toFixed(2))));
+    onChange({
+      ...block,
+      width: targetW,
+      height: targetH,
+      imageFit: 'contain',
+      zoom: 1,
+      focusX: 50,
+      focusY: 50,
+    });
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Framing, Crop & Original Size Controls */}
+      <div className="p-3 rounded-2xl bg-stone-50/90 border border-stone-200/80 space-y-3">
+        <div className="flex items-center justify-between">
+          <span className="font-semibold text-stone-700">Photo Size &amp; Crop</span>
+          <button
+            type="button"
+            onClick={snapToOriginalRatio}
+            title="Match block box to the photo's original aspect ratio with zero cropping"
+            className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-white border border-stone-200 hover:border-rose-300 text-stone-700 cursor-pointer"
+          >
+            <Maximize2 className="w-2.5 h-2.5" />
+            Original Ratio
+          </button>
+        </div>
+
+        {/* Full Photo vs Crop Mode */}
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => onChange({ ...block, imageFit: 'contain', zoom: 1, focusX: 50, focusY: 50 })}
+            className={`py-1.5 px-2 rounded-xl border text-[11px] font-medium cursor-pointer transition-colors ${
+              currentFit === 'contain' && currentZoom <= 1.01
+                ? 'bg-stone-800 text-white border-stone-800'
+                : 'bg-white text-stone-600 border-stone-200 hover:border-stone-300'
+            }`}
+          >
+            Full Photo (No Crop)
+          </button>
+          <button
+            type="button"
+            onClick={() => onChange({ ...block, imageFit: 'cover' })}
+            className={`py-1.5 px-2 rounded-xl border text-[11px] font-medium inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+              currentFit === 'cover' || currentZoom > 1.01
+                ? 'bg-stone-800 text-white border-stone-800'
+                : 'bg-white text-stone-600 border-stone-200 hover:border-stone-300'
+            }`}
+          >
+            <Crop className="w-3 h-3" />
+            Crop / Fill
+          </button>
+        </div>
+
+        {/* Zoom & Pan Sliders to choose the exact part of the photo */}
+        <div className="space-y-2 pt-0.5">
+          <label className="block">
+            <div className="flex justify-between text-[11px] text-stone-600 mb-0.5">
+              <span>Zoom</span>
+              <span>{Math.round(currentZoom * 100)}%</span>
+            </div>
+            <input
+              type="range"
+              min={1}
+              max={2.5}
+              step={0.05}
+              value={currentZoom}
+              onChange={(e) => {
+                const z = Number(e.target.value);
+                onChange({
+                  ...block,
+                  zoom: z,
+                  imageFit: z > 1.01 ? 'cover' : block.imageFit || 'contain',
+                });
+              }}
+              className="w-full accent-rose-300"
+            />
+          </label>
+
+          {(currentFit === 'cover' || currentZoom > 1.01) && (
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="block">
+                <div className="flex justify-between text-[10px] text-stone-500">
+                  <span>Left ↔ Right</span>
+                  <span>{currentFocusX}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={currentFocusX}
+                  onChange={(e) => onChange({ ...block, focusX: Number(e.target.value) })}
+                  className="w-full accent-rose-300"
+                />
+              </label>
+              <label className="block">
+                <div className="flex justify-between text-[10px] text-stone-500">
+                  <span>Top ↕ Bottom</span>
+                  <span>{currentFocusY}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={currentFocusY}
+                  onChange={(e) => onChange({ ...block, focusY: Number(e.target.value) })}
+                  className="w-full accent-rose-300"
+                />
+              </label>
+            </div>
+          )}
+
+          {(currentZoom > 1.01 || currentFocusX !== 50 || currentFocusY !== 50) && (
+            <button
+              type="button"
+              onClick={() => onChange({ ...block, zoom: 1, focusX: 50, focusY: 50 })}
+              className="inline-flex items-center gap-1 text-[10px] text-stone-500 hover:text-stone-800 cursor-pointer"
+            >
+              <RotateCcw className="w-2.5 h-2.5" /> Reset zoom &amp; position
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Visual Thumbnail Preview Grid: Light, Pastel & Cover-Matched Borders */}
+      <div>
+        <div className="font-semibold text-stone-700 mb-2">White, Pastel &amp; Cover Borders</div>
+        <div className="grid grid-cols-3 gap-2">
+          {lightFrames.map((opt) => {
+            const active = block.frame === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onChange({ ...block, frame: opt.id as FilmFrameStyle })}
+                className={`p-1.5 rounded-xl border transition-all cursor-pointer flex flex-col items-center gap-1 ${
+                  active
+                    ? 'border-rose-300 bg-rose-50/50 ring-1 ring-rose-200'
+                    : 'border-stone-200 bg-white hover:border-stone-300'
+                }`}
+              >
+                <div className="w-full aspect-[4/3] pointer-events-none">
+                  <FilmFrame
+                    src={previewSrc}
+                    frame={opt.id}
+                    coverPresetId={coverPresetId}
+                    mini
+                  />
+                </div>
+                <span className="text-[10px] font-medium text-stone-700 truncate w-full text-center">
+                  {opt.name}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Visual Thumbnail Preview Grid: Classic Dark Analog Film Borders */}
+      <div>
+        <div className="font-semibold text-stone-700 mb-2">Dark Analog Film Borders</div>
+        <div className="grid grid-cols-3 gap-2">
+          {darkFrames.map((opt) => {
+            const active = block.frame === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onChange({ ...block, frame: opt.id as FilmFrameStyle })}
+                className={`p-1.5 rounded-xl border transition-all cursor-pointer flex flex-col items-center gap-1 ${
+                  active
+                    ? 'border-rose-300 bg-rose-50/50 ring-1 ring-rose-200'
+                    : 'border-stone-200 bg-white hover:border-stone-300'
+                }`}
+              >
+                <div className="w-full aspect-[4/3] pointer-events-none">
+                  <FilmFrame
+                    src={previewSrc}
+                    frame={opt.id}
+                    coverPresetId={coverPresetId}
+                    mini
+                  />
+                </div>
+                <span className="text-[10px] font-medium text-stone-700 truncate w-full text-center">
+                  {opt.name}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Caption & Film Number */}
+      <div className="space-y-2 pt-1">
+        <label className="flex items-center justify-between text-stone-700 font-medium">
+          <span>Show Caption</span>
+          <input
+            type="checkbox"
+            checked={block.showCaption}
+            onChange={(e) => onChange({ ...block, showCaption: e.target.checked })}
+            className="accent-rose-300 w-4 h-4"
+          />
+        </label>
         <input
           type="text"
-          value={block.filmNumber || '23A'}
-          onChange={(e) => onChange({ ...block, filmNumber: e.target.value })}
-          maxLength={6}
-          className="w-24 rounded-lg border border-stone-200 px-2.5 py-1 font-mono text-stone-700 outline-none focus:border-rose-300"
+          value={block.caption}
+          onChange={(e) => onChange({ ...block, caption: e.target.value })}
+          placeholder="Write a sweet photo caption..."
+          className="w-full rounded-xl border border-stone-200 px-3 py-2 text-stone-800 outline-none focus:border-rose-300"
         />
+        {(block.frame.startsWith('film-') && block.frame !== 'film-darkroom-negative') && (
+          <div className="flex items-center gap-2">
+            <span className="text-stone-500 shrink-0">Film Roll #</span>
+            <input
+              type="text"
+              value={block.filmNumber || '23A'}
+              onChange={(e) => onChange({ ...block, filmNumber: e.target.value })}
+              maxLength={6}
+              className="w-24 rounded-lg border border-stone-200 px-2.5 py-1 font-mono text-stone-700 outline-none focus:border-rose-300"
+            />
+          </div>
+        )}
       </div>
     </div>
-  </div>
-);
+  );
+};

@@ -5,14 +5,20 @@ export type TransitionMode = 'page-turn' | 'scrl-slide';
 export type PaperPattern = 'none' | 'dot' | 'grid' | 'lined' | 'watercolor' | 'stars' | 'clouds';
 
 export type FilmFrameStyle =
+  | 'white-gallery'
+  | 'polaroid'
+  | 'film-white-35mm'
+  | 'pastel-pink-frame'
+  | 'pastel-blue-frame'
+  | 'pastel-lilac-frame'
+  | 'theme-match-frame'
+  | 'matte'
+  | 'clean'
   | 'film-35mm-horizontal'
   | 'film-35mm-strip'
   | 'film-120-square'
   | 'film-vertical-gate'
-  | 'film-darkroom-negative'
-  | 'polaroid'
-  | 'matte'
-  | 'clean';
+  | 'film-darkroom-negative';
 
 export type ThemePresetId =
   | 'buttercream'
@@ -97,6 +103,11 @@ export interface PhotoBlock extends BaseBlock {
   caption: string;
   showCaption: boolean;
   filmNumber?: string; // e.g. "23A"
+  naturalAspect?: number; // naturalWidth / naturalHeight to preserve original shape
+  imageFit?: 'contain' | 'cover'; // default 'contain' = never crops!
+  zoom?: number; // 1..2.5 when framing/cropping
+  focusX?: number; // 0..100 horizontal crop focus (%)
+  focusY?: number; // 0..100 vertical crop focus (%)
 }
 
 export interface IconBlock extends BaseBlock {

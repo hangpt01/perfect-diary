@@ -277,6 +277,7 @@ export const NotebookSpread: React.FC<NotebookSpreadProps> = ({
             key={block.id}
             block={block}
             date={entry.date}
+            coverPresetId={coverPresetId}
             selected={selectedBlockId === block.id}
             canvasRef={canvasRef}
             onSelect={() => onSelectBlock(block.id)}

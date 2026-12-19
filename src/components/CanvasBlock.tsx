@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import { RotateCw, Trash2, ArrowUp, ArrowDown } from 'lucide-react';
-import type { CanvasBlock as CanvasBlockType } from '../types/diary';
+import type { CanvasBlock as CanvasBlockType, CoverPresetId } from '../types/diary';
 import { getFontFamily } from '../data/themes';
 import { DECORATIVE_ICONS } from '../data/icons';
 import { FilmFrame } from './FilmFrame';
@@ -9,6 +9,7 @@ import { useMediaUrl } from '../hooks/useMediaUrl';
 interface CanvasBlockProps {
   block: CanvasBlockType;
   date: string;
+  coverPresetId: CoverPresetId;
   selected: boolean;
   canvasRef: React.RefObject<HTMLDivElement | null>;
   onSelect: () => void;
@@ -20,6 +21,7 @@ interface CanvasBlockProps {
 export const CanvasBlock: React.FC<CanvasBlockProps> = ({
   block,
   date,
+  coverPresetId,
   selected,
   canvasRef,
   onSelect,
@@ -214,7 +216,7 @@ export const CanvasBlock: React.FC<CanvasBlockProps> = ({
       )}
 
       {block.type === 'photo' && (
-        <PhotoBlockRenderer block={block} date={date} />
+        <PhotoBlockRenderer block={block} date={date} coverPresetId={coverPresetId} />
       )}
 
       {block.type === 'icon' && (
@@ -250,7 +252,8 @@ export const CanvasBlock: React.FC<CanvasBlockProps> = ({
 const PhotoBlockRenderer: React.FC<{
   block: Extract<CanvasBlockType, { type: 'photo' }>;
   date: string;
-}> = ({ block, date }) => {
+  coverPresetId: CoverPresetId;
+}> = ({ block, date, coverPresetId }) => {
   const mediaUrl = useMediaUrl(date, block.filename);
   if (!mediaUrl) {
     return (
@@ -268,6 +271,11 @@ const PhotoBlockRenderer: React.FC<{
         showCaption={block.showCaption}
         filmNumber={block.filmNumber || '23A'}
         alt={block.caption || 'Diary photo'}
+        imageFit={block.imageFit || 'contain'}
+        zoom={block.zoom || 1}
+        focusX={block.focusX ?? 50}
+        focusY={block.focusY ?? 50}
+        coverPresetId={coverPresetId}
       />
     </div>
   );
