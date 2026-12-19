@@ -309,6 +309,7 @@ const PhotoBlockRenderer: React.FC<{
         showCaption={block.showCaption}
         filmNumber={block.filmNumber || '23A'}
         alt={block.caption || 'Diary photo'}
+        naturalAspect={block.naturalAspect}
         crop={block.crop}
         imageFit={block.imageFit || 'contain'}
         zoom={block.zoom || 1}
