@@ -49,9 +49,12 @@ export async function detectInitialMode(): Promise<StorageMode> {
 
 export const storage = {
   isCloudSignedIn: () => googleDriveStorage.isSignedIn(),
+  tryRestoreCloudSession: () => googleDriveStorage.tryRestoreSession(),
   getCloudEmail: () => googleDriveStorage.getUserEmail(),
-  signInCloud: (clientId?: string) => googleDriveStorage.signIn(clientId),
-  signOutCloud: () => googleDriveStorage.signOut(),
+  signInCloud: (clientId?: string, opts?: { switchAccount?: boolean }) =>
+    googleDriveStorage.signIn(clientId, opts),
+  signOutCloud: (forgetAccount = false) => googleDriveStorage.signOut(forgetAccount),
+  clearCloudCaches: () => googleDriveStorage.clearDataCaches(),
 
   getLockStatus: async (): Promise<LockStatus> =>
     currentMode === 'gdrive' ? googleDriveStorage.getLockStatus() : localApi.getLockStatus(),
@@ -79,11 +82,15 @@ export const storage = {
       ? { copiedFiles: 0, mirrorDir: 'Google Drive (Direct Cloud Sync)' }
       : localApi.syncMirrorNow(),
 
-  listEntries: async (): Promise<{ entries: DiaryEntrySummary[] }> =>
-    currentMode === 'gdrive' ? googleDriveStorage.listEntries() : localApi.listEntries(),
+  listEntries: async (forceRefresh = false): Promise<{ entries: DiaryEntrySummary[] }> =>
+    currentMode === 'gdrive'
+      ? googleDriveStorage.listEntries(forceRefresh)
+      : localApi.listEntries(),
 
-  getEntry: async (date: string): Promise<DiaryEntry | null> =>
-    currentMode === 'gdrive' ? googleDriveStorage.getEntry(date) : localApi.getEntry(date),
+  getEntry: async (date: string, forceRefresh = false): Promise<DiaryEntry | null> =>
+    currentMode === 'gdrive'
+      ? googleDriveStorage.getEntry(date, forceRefresh)
+      : localApi.getEntry(date),
 
   saveEntry: async (date: string, entry: DiaryEntry) =>
     currentMode === 'gdrive'

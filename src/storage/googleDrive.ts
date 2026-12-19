@@ -18,12 +18,20 @@ const DRIVE_UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const CLIENT_ID_STORAGE_KEY = 'perfect_diary_google_client_id';
+const SESSION_STORAGE_KEY = 'perfect_diary_gdrive_session';
+const SAVED_EMAIL_KEY = 'perfect_diary_gdrive_email';
 const ROOT_FOLDER_NAME = 'Perfect Diary';
 
 interface CloudStoredSettings extends AppSettings {
   passcodeSalt?: string;
   passcodeHash?: string;
   geminiApiKey?: string;
+}
+
+interface StoredSession {
+  accessToken: string;
+  tokenExpiresAt: number;
+  userEmail: string | null;
 }
 
 interface GoogleTokenResponse {
@@ -34,7 +42,7 @@ interface GoogleTokenResponse {
 }
 
 interface GoogleTokenClient {
-  requestAccessToken: (opts?: { prompt?: string }) => void;
+  requestAccessToken: (opts?: { prompt?: string; hint?: string }) => void;
 }
 
 declare global {
@@ -45,7 +53,9 @@ declare global {
           initTokenClient: (config: {
             client_id: string;
             scope: string;
+            hint?: string;
             callback: (resp: GoogleTokenResponse) => void;
+            error_callback?: (err: { type?: string; message?: string }) => void;
           }) => GoogleTokenClient;
           revoke?: (token: string, cb?: () => void) => void;
         };
@@ -65,7 +75,7 @@ function defaultCloudSettings(): CloudStoredSettings {
     coverPresetId: 'pastel-pink',
     coverTitle: 'Perfect Diary',
     coverSubtitle: 'Little moments & memories',
-    saveVoiceAudioByDefault: true,
+    saveVoiceAudioByDefault: false,
     lockEnabled: false,
     encryptFiles: false,
     autoLockMinutes: 15,
@@ -104,10 +114,15 @@ export function setStoredGoogleClientId(clientId: string) {
   else localStorage.removeItem(CLIENT_ID_STORAGE_KEY);
 }
 
+export function getRememberedGoogleEmail(): string | null {
+  return localStorage.getItem(SAVED_EMAIL_KEY)?.trim() || null;
+}
+
 class GoogleDriveStorage {
   private accessToken: string | null = null;
   private tokenExpiresAt = 0;
   private userEmail: string | null = null;
+  private sessionInitialized = false;
 
   private rootFolderId: string | null = null;
   private entriesFolderId: string | null = null;
@@ -115,19 +130,82 @@ class GoogleDriveStorage {
   private dayFolderCache = new Map<string, { dayId: string; mediaId: string }>();
   private mediaUrlCache = new Map<string, string>(); // key: "date/filename" -> blob URL
 
+  // Fast in-memory caches so flipping back and forth between days is 0ms instant!
+  private entryCache = new Map<string, DiaryEntry | null>();
+  private summariesCache: DiaryEntrySummary[] | null = null;
+
   private settings: CloudStoredSettings = defaultCloudSettings();
   private unlocked = true;
   private aesKey: CryptoKey | null = null;
 
+  private persistSession() {
+    if (this.accessToken && this.tokenExpiresAt > Date.now()) {
+      const payload: StoredSession = {
+        accessToken: this.accessToken,
+        tokenExpiresAt: this.tokenExpiresAt,
+        userEmail: this.userEmail,
+      };
+      try {
+        localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(payload));
+        if (this.userEmail) {
+          localStorage.setItem(SAVED_EMAIL_KEY, this.userEmail);
+        }
+      } catch {
+        // ignore storage quota
+      }
+    }
+  }
+
+  private clearPersistedToken() {
+    try {
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+  }
+
   isSignedIn(): boolean {
-    return Boolean(this.accessToken && Date.now() < this.tokenExpiresAt - 30_000);
+    return Boolean(this.accessToken && Date.now() < this.tokenExpiresAt - 60_000);
   }
 
   getUserEmail(): string | null {
-    return this.userEmail;
+    return this.userEmail || getRememberedGoogleEmail();
   }
 
-  async signIn(clientIdOverride?: string): Promise<{ email: string | null }> {
+  /**
+   * Restores a still-valid saved Google Drive session on page reload so users
+   * don't have to pick their Google account again on every refresh!
+   */
+  async tryRestoreSession(): Promise<boolean> {
+    if (this.isSignedIn() && this.sessionInitialized) return true;
+    try {
+      const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+      if (!raw) return false;
+      const saved = JSON.parse(raw) as StoredSession;
+      if (!saved.accessToken || Date.now() >= saved.tokenExpiresAt - 60_000) {
+        this.clearPersistedToken();
+        return false;
+      }
+      this.accessToken = saved.accessToken;
+      this.tokenExpiresAt = saved.tokenExpiresAt;
+      this.userEmail = saved.userEmail;
+
+      await this.ensureBaseFolders();
+      await this.loadCloudSettings();
+      this.sessionInitialized = true;
+      return true;
+    } catch {
+      this.accessToken = null;
+      this.tokenExpiresAt = 0;
+      this.clearPersistedToken();
+      return false;
+    }
+  }
+
+  async signIn(
+    clientIdOverride?: string,
+    opts?: { switchAccount?: boolean }
+  ): Promise<{ email: string | null }> {
     const clientId = (clientIdOverride || getConfiguredGoogleClientId()).trim();
     if (!clientId) {
       throw new Error('Please enter a Google OAuth Client ID first (free setup takes ~2 minutes).');
@@ -139,38 +217,56 @@ class GoogleDriveStorage {
       throw new Error('Google Sign-In failed to initialize.');
     }
 
+    const rememberedEmail = opts?.switchAccount ? undefined : getRememberedGoogleEmail() || undefined;
+
     const token = await new Promise<GoogleTokenResponse>((resolve, reject) => {
       const client = window.google!.accounts!.oauth2!.initTokenClient({
         client_id: clientId,
         scope: DRIVE_SCOPE,
+        ...(rememberedEmail ? { hint: rememberedEmail } : {}),
         callback: (resp) => {
           if (resp.error) reject(new Error(resp.error_description || resp.error));
           else resolve(resp);
         },
+        error_callback: (err) => {
+          reject(new Error(err.message || err.type || 'Sign-in cancelled'));
+        },
       });
-      client.requestAccessToken({ prompt: this.accessToken ? '' : 'consent' });
+      // When we remember the user's email, pass prompt: '' + hint so Google skips
+      // the full account chooser & consent dialog whenever possible!
+      client.requestAccessToken({
+        prompt: opts?.switchAccount ? 'select_account' : '',
+        ...(rememberedEmail ? { hint: rememberedEmail } : {}),
+      });
     });
 
     if (!token.access_token) throw new Error('No access token returned from Google');
     this.accessToken = token.access_token;
     this.tokenExpiresAt = Date.now() + (token.expires_in || 3500) * 1000;
 
-    // Fetch user's Drive display info (about endpoint is covered by drive.file!)
     try {
       const about = await this.driveJson<{ user?: { emailAddress?: string } }>(
         `${DRIVE_API}/about?fields=user(emailAddress,displayName)`
       );
-      this.userEmail = about.user?.emailAddress || null;
+      this.userEmail = about.user?.emailAddress || rememberedEmail || null;
     } catch {
-      this.userEmail = null;
+      this.userEmail = rememberedEmail || null;
     }
 
+    this.persistSession();
+    this.clearDataCaches();
     await this.ensureBaseFolders();
     await this.loadCloudSettings();
+    this.sessionInitialized = true;
     return { email: this.userEmail };
   }
 
-  signOut() {
+  clearDataCaches() {
+    this.entryCache.clear();
+    this.summariesCache = null;
+  }
+
+  signOut(forgetAccount = false) {
     if (this.accessToken && window.google?.accounts?.oauth2?.revoke) {
       try {
         window.google.accounts.oauth2.revoke(this.accessToken);
@@ -180,11 +276,21 @@ class GoogleDriveStorage {
     }
     this.accessToken = null;
     this.tokenExpiresAt = 0;
-    this.userEmail = null;
+    this.sessionInitialized = false;
+    this.clearPersistedToken();
+    if (forgetAccount) {
+      this.userEmail = null;
+      try {
+        localStorage.removeItem(SAVED_EMAIL_KEY);
+      } catch {
+        // ignore
+      }
+    }
     this.rootFolderId = null;
     this.entriesFolderId = null;
     this.pdfsFolderId = null;
     this.dayFolderCache.clear();
+    this.clearDataCaches();
     this.mediaUrlCache.forEach((url) => URL.revokeObjectURL(url));
     this.mediaUrlCache.clear();
     this.aesKey = null;
@@ -202,7 +308,8 @@ class GoogleDriveStorage {
     });
     if (res.status === 401) {
       this.accessToken = null;
-      throw new Error('Google Drive session expired — please sign in again.');
+      this.clearPersistedToken();
+      throw new Error('Google Drive session expired — please tap Sign in again.');
     }
     if (!res.ok) {
       const txt = await res.text().catch(() => res.statusText);
@@ -246,11 +353,13 @@ class GoogleDriveStorage {
     if (!this.rootFolderId) {
       this.rootFolderId = await this.ensureFolder(ROOT_FOLDER_NAME);
     }
-    if (!this.entriesFolderId) {
-      this.entriesFolderId = await this.ensureFolder('entries', this.rootFolderId);
-    }
-    if (!this.pdfsFolderId) {
-      this.pdfsFolderId = await this.ensureFolder('PDFs', this.rootFolderId);
+    if (!this.entriesFolderId || !this.pdfsFolderId) {
+      const [entriesId, pdfsId] = await Promise.all([
+        this.entriesFolderId ? Promise.resolve(this.entriesFolderId) : this.ensureFolder('entries', this.rootFolderId),
+        this.pdfsFolderId ? Promise.resolve(this.pdfsFolderId) : this.ensureFolder('PDFs', this.rootFolderId),
+      ]);
+      this.entriesFolderId = entriesId;
+      this.pdfsFolderId = pdfsId;
     }
   }
 
@@ -283,7 +392,6 @@ class GoogleDriveStorage {
       return existingId;
     }
 
-    // Multipart upload (metadata + media body)
     const boundary = `perfect_diary_${Date.now()}_${Math.random().toString(16).slice(2)}`;
     const metadata = JSON.stringify({ name: filename, parents: [parentId], mimeType });
     const body = new Blob(
@@ -438,32 +546,42 @@ class GoogleDriveStorage {
     return { settings: this.toPublicSettings() };
   }
 
-  // --- Entries CRUD ---
+  // --- Fast Single-Query Entry Reader ---
   private async readEntryFromFolder(dayId: string): Promise<DiaryEntry | null> {
-    const encId = await this.findFile('entry.enc', dayId);
-    if (encId) {
+    const q = encodeURIComponent(
+      `'${dayId}' in parents and (name = 'entry.json' or name = 'entry.enc') and trashed = false`
+    );
+    const data = await this.driveJson<{ files: Array<{ id: string; name: string }> }>(
+      `${DRIVE_API}/files?q=${q}&fields=files(id,name)&pageSize=2`
+    );
+    const encFile = data.files.find((f) => f.name === 'entry.enc');
+    if (encFile) {
       if (!this.aesKey) throw new Error('Diary is locked');
-      const raw = await this.downloadText(encId);
+      const raw = await this.downloadText(encFile.id);
       return JSON.parse(await webDecryptString(raw, this.aesKey)) as DiaryEntry;
     }
-    const jsonId = await this.findFile('entry.json', dayId);
-    if (jsonId) {
-      const raw = await this.downloadText(jsonId);
+    const jsonFile = data.files.find((f) => f.name === 'entry.json');
+    if (jsonFile) {
+      const raw = await this.downloadText(jsonFile.id);
       return JSON.parse(raw) as DiaryEntry;
     }
     return null;
   }
 
-  async listEntries(): Promise<{ entries: DiaryEntrySummary[] }> {
+  async listEntries(forceRefresh = false): Promise<{ entries: DiaryEntrySummary[] }> {
+    if (!forceRefresh && this.summariesCache) {
+      return { entries: this.summariesCache };
+    }
     await this.ensureBaseFolders();
-    // Maintain a lightweight index.json in root so Calendar loads in 1 instant request!
     const indexId = await this.findFile('index.json', this.rootFolderId!);
     if (indexId) {
       try {
         const raw = await this.downloadText(indexId);
         const parsed = JSON.parse(raw) as DiaryEntrySummary[];
         if (Array.isArray(parsed)) {
-          return { entries: parsed.sort((a, b) => a.date.localeCompare(b.date)) };
+          const sorted = parsed.sort((a, b) => a.date.localeCompare(b.date));
+          this.summariesCache = sorted;
+          return { entries: sorted };
         }
       } catch {
         // fallback to scanning folders
@@ -482,6 +600,7 @@ class GoogleDriveStorage {
       try {
         const entry = await this.readEntryFromFolder(f.id);
         if (!entry) continue;
+        this.entryCache.set(entry.date, entry);
         const photoCount = entry.pages?.length
           ? entry.pages.reduce(
               (sum, p) => sum + p.blocks.filter((b) => b.type === 'photo').length,
@@ -503,6 +622,7 @@ class GoogleDriveStorage {
       }
     }
     summaries.sort((a, b) => a.date.localeCompare(b.date));
+    this.summariesCache = summaries;
     await this.upsertFile(
       this.rootFolderId!,
       'index.json',
@@ -514,7 +634,7 @@ class GoogleDriveStorage {
 
   private async updateIndexSummary(entry: DiaryEntry) {
     try {
-      const { entries } = await this.listEntries();
+      const { entries } = await this.listEntries(false);
       const photoCount = entry.pages?.length
         ? entry.pages.reduce(
             (sum, p) => sum + p.blocks.filter((b) => b.type === 'photo').length,
@@ -534,6 +654,7 @@ class GoogleDriveStorage {
       const next = [...entries.filter((e) => e.date !== entry.date), summary].sort((a, b) =>
         a.date.localeCompare(b.date)
       );
+      this.summariesCache = next;
       await this.upsertFile(
         this.rootFolderId!,
         'index.json',
@@ -545,23 +666,43 @@ class GoogleDriveStorage {
     }
   }
 
-  async getEntry(date: string): Promise<DiaryEntry | null> {
+  async getEntry(date: string, forceRefresh = false): Promise<DiaryEntry | null> {
+    if (!forceRefresh && this.entryCache.has(date)) {
+      return this.entryCache.get(date) ?? null;
+    }
+
     await this.ensureBaseFolders();
+
+    // Fast skip: if summariesCache is loaded and doesn't include `date`, and not forceRefreshing, return null instantly!
+    if (!forceRefresh && this.summariesCache && !this.summariesCache.some((s) => s.date === date)) {
+      this.entryCache.set(date, null);
+      return null;
+    }
+
     const existingDayId =
       this.dayFolderCache.get(date)?.dayId ||
       (await this.findFile(date, this.entriesFolderId!, FOLDER_MIME));
-    if (!existingDayId) return null;
-    return this.readEntryFromFolder(existingDayId);
+    if (!existingDayId) {
+      this.entryCache.set(date, null);
+      return null;
+    }
+    const entry = await this.readEntryFromFolder(existingDayId);
+    this.entryCache.set(date, entry);
+    return entry;
   }
 
   async saveEntry(
     date: string,
     entry: DiaryEntry
   ): Promise<{ entry: DiaryEntry; mirrored: boolean }> {
-    const { dayId } = await this.ensureDayFolders(date);
     entry.date = date;
     entry.updatedAt = new Date().toISOString();
     if (!entry.createdAt) entry.createdAt = entry.updatedAt;
+
+    // Immediately cache in memory so flipping away and back is 0ms instant!
+    this.entryCache.set(date, entry);
+
+    const { dayId } = await this.ensureDayFolders(date);
 
     if (this.settings.lockEnabled && this.settings.encryptFiles && this.aesKey) {
       const encrypted = await webEncryptString(JSON.stringify(entry, null, 2), this.aesKey);
@@ -582,7 +723,7 @@ class GoogleDriveStorage {
     filename?: string
   ): Promise<{ filename: string; url: string; size: number; mirrored: boolean }> {
     const { mediaId } = await this.ensureDayFolders(date);
-    const rawName = file instanceof File ? file.name : filename || `voice-${Date.now()}.webm`;
+    const rawName = file instanceof File ? file.name : filename || `media-${Date.now()}.bin`;
     const dotIdx = rawName.lastIndexOf('.');
     const ext = dotIdx !== -1 ? rawName.slice(dotIdx).toLowerCase() : '.bin';
     const base = (dotIdx !== -1 ? rawName.slice(0, dotIdx) : rawName)

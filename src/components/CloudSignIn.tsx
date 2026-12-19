@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Cloud, ShieldCheck, Smartphone, KeyRound, ChevronDown, ChevronUp } from 'lucide-react';
 import {
   getConfiguredGoogleClientId,
+  getRememberedGoogleEmail,
   setStoredGoogleClientId,
 } from '../storage/googleDrive';
 import { storage } from '../storage/provider';
@@ -18,19 +19,20 @@ export const CloudSignIn: React.FC<CloudSignInProps> = ({
   onSwitchToLocal,
 }) => {
   const existingClientId = getConfiguredGoogleClientId();
+  const rememberedEmail = getRememberedGoogleEmail();
   const [clientId, setClientId] = useState(existingClientId);
   const [showSetup, setShowSetup] = useState(!existingClientId);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSignIn = async () => {
+  const handleSignIn = async (switchAccount = false) => {
     setLoading(true);
     setError(null);
     try {
       if (clientId.trim()) {
         setStoredGoogleClientId(clientId.trim());
       }
-      await storage.signInCloud(clientId.trim() || undefined);
+      await storage.signInCloud(clientId.trim() || undefined, { switchAccount });
       onSignedIn();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -78,15 +80,33 @@ export const CloudSignIn: React.FC<CloudSignInProps> = ({
         </div>
 
         {/* Main Google Sign-In Button */}
-        <button
-          type="button"
-          onClick={handleSignIn}
-          disabled={loading}
-          className="w-full py-3.5 px-5 rounded-2xl bg-stone-900 hover:bg-stone-800 text-white text-sm font-semibold shadow-md transition-all flex items-center justify-center gap-2.5 disabled:opacity-50 cursor-pointer"
-        >
-          <Cloud className="w-4 h-4 text-rose-200" />
-          {loading ? 'Connecting to Google Drive…' : 'Sign in with Google Drive'}
-        </button>
+        <div className="space-y-2">
+          <button
+            type="button"
+            onClick={() => handleSignIn(false)}
+            disabled={loading}
+            className="w-full py-3.5 px-5 rounded-2xl bg-stone-900 hover:bg-stone-800 text-white text-sm font-semibold shadow-md transition-all flex items-center justify-center gap-2.5 disabled:opacity-50 cursor-pointer"
+          >
+            <Cloud className="w-4 h-4 text-rose-200 shrink-0" />
+            <span className="truncate">
+              {loading
+                ? 'Connecting to Google Drive…'
+                : rememberedEmail
+                ? `Continue as ${rememberedEmail}`
+                : 'Sign in with Google Drive'}
+            </span>
+          </button>
+
+          {rememberedEmail && !loading && (
+            <button
+              type="button"
+              onClick={() => handleSignIn(true)}
+              className="w-full py-1.5 text-xs text-stone-500 hover:text-stone-800 transition-colors cursor-pointer"
+            >
+              Use a different Google account
+            </button>
+          )}
+        </div>
 
         {error && (
           <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2.5">

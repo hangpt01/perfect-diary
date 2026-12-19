@@ -170,14 +170,15 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    detectInitialMode().then((mode) => {
+    detectInitialMode().then(async (mode) => {
       setModeState(mode);
       setLocalServerAvailable(mode === 'local');
       if (mode === 'local') {
         loadBootstrap();
       } else {
-        setCloudSignedIn(storage.isCloudSignedIn());
-        if (storage.isCloudSignedIn()) {
+        const restored = await storage.tryRestoreCloudSession();
+        setCloudSignedIn(restored);
+        if (restored) {
           loadBootstrap();
         }
       }
@@ -567,9 +568,10 @@ export const App: React.FC = () => {
     if (!lockStatus?.unlocked || !settings || dirtyRef.current) return;
     setRefreshingCloud(true);
     try {
+      storage.clearCloudCaches();
       const [existing, { entries }] = await Promise.all([
-        storage.getEntry(currentDate),
-        storage.listEntries(),
+        storage.getEntry(currentDate, true),
+        storage.listEntries(true),
       ]);
       setEntriesList(entries);
       if (existing) {
@@ -1018,7 +1020,7 @@ export const App: React.FC = () => {
             );
           }}
           onSignOutCloud={() => {
-            storage.signOutCloud();
+            storage.signOutCloud(true);
             setCloudSignedIn(false);
             setSettingsOpen(false);
             setIsBookOpen(false);
