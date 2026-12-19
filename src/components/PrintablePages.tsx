@@ -227,6 +227,7 @@ export const PrintableDaySpread: React.FC<PrintableDaySpreadProps> = ({
                 showCaption={block.showCaption}
                 filmNumber={block.filmNumber || '23A'}
                 alt={block.caption || 'Diary photo'}
+                crop={block.crop}
                 imageFit={block.imageFit || 'contain'}
                 zoom={block.zoom || 1}
                 focusX={block.focusX ?? 50}

@@ -22,6 +22,7 @@ import type {
   IconBlock,
   LockStatus,
   PhotoBlock,
+  PhotoCropRect,
   SavedTextDefaults,
   TextBlock,
   ThemePresetId,
@@ -48,6 +49,7 @@ import { DiaryCover } from './components/DiaryCover';
 import { PresetGalleryModal } from './components/PresetGalleryModal';
 import { CloudSignIn } from './components/CloudSignIn';
 import { ExportPdfModal } from './components/ExportPdfModal';
+import { PhotoCropModal } from './components/PhotoCropModal';
 import { createExtraPage, normalizeEntryPages } from './utils/entryPages';
 
 function todaySlug(): string {
@@ -138,6 +140,11 @@ export const App: React.FC = () => {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [presetGalleryOpen, setPresetGalleryOpen] = useState(false);
   const [exportPdfOpen, setExportPdfOpen] = useState(false);
+  const [croppingPhoto, setCroppingPhoto] = useState<{
+    blockId: string;
+    src: string;
+    initialCrop?: PhotoCropRect;
+  } | null>(null);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'mirrored'>('idle');
   const [isLoadingEntry, setIsLoadingEntry] = useState(false);
   const [refreshingCloud, setRefreshingCloud] = useState(false);
@@ -700,6 +707,57 @@ export const App: React.FC = () => {
     setLockStatus((prev) => (prev ? { ...prev, unlocked: false } : prev));
   };
 
+  const handleOpenCropPhoto = async (blockId: string) => {
+    if (!activePageView) return;
+    const found = activePageView.blocks.find((b) => b.id === blockId && b.type === 'photo');
+    if (!found || found.type !== 'photo') return;
+    const url = await storage.resolveMediaUrl(activePageView.date, found.filename);
+    if (!url) return;
+    setCroppingPhoto({
+      blockId: found.id,
+      src: url,
+      initialCrop: found.crop,
+    });
+  };
+
+  const handleApplyPhotoCrop = (crop: PhotoCropRect | undefined, naturalAspect: number) => {
+    if (!croppingPhoto) return;
+    const targetId = croppingPhoto.blockId;
+    const spreadAspect = 1.6;
+    updateEntry((prev) => ({
+      ...prev,
+      blocks: prev.blocks.map((b) => {
+        if (b.id !== targetId || b.type !== 'photo') return b;
+        const effectiveAspect = crop
+          ? naturalAspect * (crop.width / crop.height)
+          : naturalAspect;
+        // Adjust frame box smoothly to match the new cropped ratio with zero stretching
+        let nextW = b.width;
+        let nextH = (nextW * spreadAspect) / effectiveAspect;
+        if (nextH > 72) {
+          nextH = 72;
+          nextW = (nextH * effectiveAspect) / spreadAspect;
+        }
+        if (nextW > 82) {
+          nextW = 82;
+          nextH = (nextW * spreadAspect) / effectiveAspect;
+        }
+        return {
+          ...b,
+          naturalAspect,
+          crop,
+          imageFit: 'contain',
+          zoom: 1,
+          focusX: 50,
+          focusY: 50,
+          width: Math.max(14, Number(nextW.toFixed(2))),
+          height: Math.max(14, Number(nextH.toFixed(2))),
+        };
+      }),
+    }));
+    setCroppingPhoto(null);
+  };
+
   const handleOpenExportPdf = async () => {
     if (entry && dirtyRef.current) {
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
@@ -1004,6 +1062,7 @@ export const App: React.FC = () => {
                 onSelectBlock={setSelectedBlockId}
                 onUpdateEntry={updateEntry}
                 onDropFiles={handleUploadPhotos}
+                onOpenCropPhoto={handleOpenCropPhoto}
               />
 
               <VoiceDock
@@ -1030,11 +1089,21 @@ export const App: React.FC = () => {
             onAddIconBlock={handleAddIconBlock}
             onTriggerPhotoUpload={() => fileInputRef.current?.click()}
             onOpenPresetGallery={() => setPresetGalleryOpen(true)}
+            onOpenCropPhoto={handleOpenCropPhoto}
           />
         )}
       </main>
 
       {/* Modals */}
+      {croppingPhoto && (
+        <PhotoCropModal
+          src={croppingPhoto.src}
+          initialCrop={croppingPhoto.initialCrop}
+          onApply={handleApplyPhotoCrop}
+          onClose={() => setCroppingPhoto(null)}
+        />
+      )}
+
       {exportPdfOpen && normalizedEntry && settings && (
         <ExportPdfModal
           currentEntry={normalizedEntry}

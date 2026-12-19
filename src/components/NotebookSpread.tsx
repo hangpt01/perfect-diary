@@ -32,6 +32,7 @@ interface NotebookSpreadProps {
   onSelectBlock: (id: string | null) => void;
   onUpdateEntry: (updater: (prev: DiaryEntry) => DiaryEntry) => void;
   onDropFiles: (files: FileList) => void;
+  onOpenCropPhoto: (blockId: string) => void;
 }
 
 function formatReadableDate(dateStr: string): { weekday: string; full: string } {
@@ -63,6 +64,7 @@ export const NotebookSpread: React.FC<NotebookSpreadProps> = ({
   onSelectBlock,
   onUpdateEntry,
   onDropFiles,
+  onOpenCropPhoto,
 }) => {
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
@@ -288,6 +290,7 @@ export const NotebookSpread: React.FC<NotebookSpreadProps> = ({
             onChange={updateBlock}
             onDelete={() => deleteBlock(block.id)}
             onLayerChange={(dir) => changeLayer(block.id, dir)}
+            onOpenCrop={block.type === 'photo' ? () => onOpenCropPhoto(block.id) : undefined}
           />
         ))}
 

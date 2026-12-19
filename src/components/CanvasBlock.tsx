@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { RotateCw, Trash2, ArrowUp, ArrowDown } from 'lucide-react';
+import { RotateCw, Trash2, ArrowUp, ArrowDown, Crop } from 'lucide-react';
 import type { CanvasBlock as CanvasBlockType, CoverPresetId } from '../types/diary';
 import { getFontFamily } from '../data/themes';
 import { DECORATIVE_ICONS } from '../data/icons';
@@ -16,6 +16,7 @@ interface CanvasBlockProps {
   onChange: (updated: CanvasBlockType) => void;
   onDelete: () => void;
   onLayerChange: (dir: 'front' | 'back') => void;
+  onOpenCrop?: () => void;
 }
 
 export const CanvasBlock: React.FC<CanvasBlockProps> = ({
@@ -28,6 +29,7 @@ export const CanvasBlock: React.FC<CanvasBlockProps> = ({
   onChange,
   onDelete,
   onLayerChange,
+  onOpenCrop,
 }) => {
   const blockRef = useRef<HTMLDivElement | null>(null);
 
@@ -80,6 +82,31 @@ export const CanvasBlock: React.FC<CanvasBlockProps> = ({
       const dhPct = ((ev.clientY - startY) / rect.height) * 100;
       const minW = block.type === 'icon' ? 4 : 14;
       const minH = block.type === 'icon' ? 5 : 10;
+
+      // Keep photos proportional when dragging the corner handle so cropped/original images never stretch!
+      if (block.type === 'photo' && (block.crop || (block.imageFit || 'contain') === 'contain')) {
+        const scale = Math.max(0.25, (origW + dwPct) / Math.max(1, origW));
+        let nextW = origW * scale;
+        let nextH = origH * scale;
+        if (nextW > 90) {
+          const clamp = 90 / nextW;
+          nextW *= clamp;
+          nextH *= clamp;
+        }
+        if (nextH > 90) {
+          const clamp = 90 / nextH;
+          nextW *= clamp;
+          nextH *= clamp;
+        }
+        if (nextW < minW) {
+          const clamp = minW / nextW;
+          nextW *= clamp;
+          nextH *= clamp;
+        }
+        onChange({ ...block, width: Number(nextW.toFixed(2)), height: Number(nextH.toFixed(2)) });
+        return;
+      }
+
       const nextW = Math.max(minW, Math.min(92, origW + dwPct));
       const nextH = Math.max(minH, Math.min(92, origH + dhPct));
       onChange({ ...block, width: Number(nextW.toFixed(2)), height: Number(nextH.toFixed(2)) });
@@ -153,6 +180,17 @@ export const CanvasBlock: React.FC<CanvasBlockProps> = ({
           >
             ⋮⋮
           </span>
+          {block.type === 'photo' && onOpenCrop && (
+            <button
+              type="button"
+              onClick={onOpenCrop}
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-white/15 hover:bg-white/25 text-[#fbd3e4] transition-colors cursor-pointer mr-0.5"
+              title="Crop photo to any ratio"
+            >
+              <Crop className="w-3 h-3" />
+              <span>Crop</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onLayerChange('front')}
@@ -271,6 +309,7 @@ const PhotoBlockRenderer: React.FC<{
         showCaption={block.showCaption}
         filmNumber={block.filmNumber || '23A'}
         alt={block.caption || 'Diary photo'}
+        crop={block.crop}
         imageFit={block.imageFit || 'contain'}
         zoom={block.zoom || 1}
         focusX={block.focusX ?? 50}

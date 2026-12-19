@@ -10,6 +10,7 @@ export type FilmFrameStyle =
   | 'film-white-35mm'
   | 'pastel-pink-frame'
   | 'pastel-blue-frame'
+  | 'pastel-green-frame'
   | 'pastel-lilac-frame'
   | 'theme-match-frame'
   | 'matte'
@@ -27,6 +28,7 @@ export type ThemePresetId =
   | 'sunset'
   | 'pastel-pink'
   | 'pastel-blue'
+  | 'pastel-green'
   | 'lavender'
   | 'blackpink'
   | 'peach-sorbet'
@@ -96,6 +98,13 @@ export interface TextBlock extends BaseBlock {
   italic?: boolean;
 }
 
+export interface PhotoCropRect {
+  x: number; // 0..100 (% from left of original image)
+  y: number; // 0..100 (% from top of original image)
+  width: number; // 5..100 (% of original image width)
+  height: number; // 5..100 (% of original image height)
+}
+
 export interface PhotoBlock extends BaseBlock {
   type: 'photo';
   filename: string; // stored in entries/<date>/media/<filename>
@@ -104,6 +113,7 @@ export interface PhotoBlock extends BaseBlock {
   showCaption: boolean;
   filmNumber?: string; // e.g. "23A"
   naturalAspect?: number; // naturalWidth / naturalHeight to preserve original shape
+  crop?: PhotoCropRect; // Non-destructive interactive crop box (any ratio!)
   imageFit?: 'contain' | 'cover'; // default 'contain' = never crops!
   zoom?: number; // 1..2.5 when framing/cropping
   focusX?: number; // 0..100 horizontal crop focus (%)

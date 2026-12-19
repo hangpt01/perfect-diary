@@ -55,6 +55,7 @@ interface StyleStudioProps {
   onAddIconBlock: (iconId: string) => void;
   onTriggerPhotoUpload: () => void;
   onOpenPresetGallery: () => void;
+  onOpenCropPhoto: (blockId: string) => void;
 }
 
 const PATTERNS: Array<{ id: PaperPattern; label: string }> = [
@@ -80,6 +81,7 @@ export const StyleStudio: React.FC<StyleStudioProps> = ({
   onAddIconBlock,
   onTriggerPhotoUpload,
   onOpenPresetGallery,
+  onOpenCropPhoto,
 }) => {
   const [tab, setTab] = useState<'page' | 'element' | 'icons'>('page');
 
@@ -478,6 +480,7 @@ export const StyleStudio: React.FC<StyleStudioProps> = ({
                 block={selectedBlock}
                 date={entry.date}
                 coverPresetId={coverPresetId}
+                onOpenCrop={() => onOpenCropPhoto(selectedBlock.id)}
                 onChange={(next) => updateSelectedBlock(() => next)}
               />
             )}
@@ -766,8 +769,9 @@ const PhotoBlockControls: React.FC<{
   block: PhotoBlock;
   date: string;
   coverPresetId: CoverPresetId;
+  onOpenCrop: () => void;
   onChange: (next: PhotoBlock) => void;
-}> = ({ block, date, coverPresetId, onChange }) => {
+}> = ({ block, date, coverPresetId, onOpenCrop, onChange }) => {
   const livePhotoUrl = useMediaUrl(date, block.filename);
   const previewSrc = livePhotoUrl || SAMPLE_PREVIEW_SVG;
   const lightFrames = FILM_FRAME_OPTIONS.filter((f) => f.category === 'light');
@@ -780,7 +784,6 @@ const PhotoBlockControls: React.FC<{
 
   const snapToOriginalRatio = () => {
     const aspect = block.naturalAspect || 1.33;
-    // Spread canvas is 16:10 (aspect = 1.6)
     const spreadAspect = 1.6;
     const targetH = Math.max(16, Math.min(76, Number(((block.width * spreadAspect) / aspect).toFixed(2))));
     const targetW = Math.max(14, Math.min(84, Number(((targetH * aspect) / spreadAspect).toFixed(2))));
@@ -788,6 +791,7 @@ const PhotoBlockControls: React.FC<{
       ...block,
       width: targetW,
       height: targetH,
+      crop: undefined,
       imageFit: 'contain',
       zoom: 1,
       focusX: 50,
@@ -797,116 +801,129 @@ const PhotoBlockControls: React.FC<{
 
   return (
     <div className="space-y-4">
-      {/* Framing, Crop & Original Size Controls */}
-      <div className="p-3 rounded-2xl bg-stone-50/90 border border-stone-200/80 space-y-3">
+      {/* Interactive Crop + Original Size Controls */}
+      <div className="p-3 rounded-2xl bg-stone-50/90 border border-stone-200/80 space-y-2.5">
         <div className="flex items-center justify-between">
-          <span className="font-semibold text-stone-700">Photo Size &amp; Crop</span>
+          <span className="font-semibold text-stone-700">Photo Crop &amp; Size</span>
           <button
             type="button"
             onClick={snapToOriginalRatio}
-            title="Match block box to the photo's original aspect ratio with zero cropping"
+            title="Restore full original photo proportions with zero crop"
             className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-white border border-stone-200 hover:border-rose-300 text-stone-700 cursor-pointer"
           >
             <Maximize2 className="w-2.5 h-2.5" />
-            Original Ratio
+            Original Full
           </button>
         </div>
 
-        {/* Full Photo vs Crop Mode */}
-        <div className="grid grid-cols-2 gap-1.5">
-          <button
-            type="button"
-            onClick={() => onChange({ ...block, imageFit: 'contain', zoom: 1, focusX: 50, focusY: 50 })}
-            className={`py-1.5 px-2 rounded-xl border text-[11px] font-medium cursor-pointer transition-colors ${
-              currentFit === 'contain' && currentZoom <= 1.01
-                ? 'bg-stone-800 text-white border-stone-800'
-                : 'bg-white text-stone-600 border-stone-200 hover:border-stone-300'
-            }`}
-          >
-            Full Photo (No Crop)
-          </button>
-          <button
-            type="button"
-            onClick={() => onChange({ ...block, imageFit: 'cover' })}
-            className={`py-1.5 px-2 rounded-xl border text-[11px] font-medium inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
-              currentFit === 'cover' || currentZoom > 1.01
-                ? 'bg-stone-800 text-white border-stone-800'
-                : 'bg-white text-stone-600 border-stone-200 hover:border-stone-300'
-            }`}
-          >
-            <Crop className="w-3 h-3" />
-            Crop / Fill
-          </button>
-        </div>
+        {/* Big Interactive Crop Button */}
+        <button
+          type="button"
+          onClick={onOpenCrop}
+          className="w-full py-2 px-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+        >
+          <Crop className="w-3.5 h-3.5 text-rose-200" />
+          {block.crop ? 'Adjust Crop Selection' : 'Crop Photo (Any Ratio)'}
+        </button>
 
-        {/* Zoom & Pan Sliders to choose the exact part of the photo */}
-        <div className="space-y-2 pt-0.5">
-          <label className="block">
-            <div className="flex justify-between text-[11px] text-stone-600 mb-0.5">
-              <span>Zoom</span>
-              <span>{Math.round(currentZoom * 100)}%</span>
-            </div>
-            <input
-              type="range"
-              min={1}
-              max={2.5}
-              step={0.05}
-              value={currentZoom}
-              onChange={(e) => {
-                const z = Number(e.target.value);
-                onChange({
-                  ...block,
-                  zoom: z,
-                  imageFit: z > 1.01 ? 'cover' : block.imageFit || 'contain',
-                });
-              }}
-              className="w-full accent-rose-300"
-            />
-          </label>
-
-          {(currentFit === 'cover' || currentZoom > 1.01) && (
-            <div className="grid grid-cols-2 gap-2.5">
-              <label className="block">
-                <div className="flex justify-between text-[10px] text-stone-500">
-                  <span>Left ↔ Right</span>
-                  <span>{currentFocusX}%</span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={currentFocusX}
-                  onChange={(e) => onChange({ ...block, focusX: Number(e.target.value) })}
-                  className="w-full accent-rose-300"
-                />
-              </label>
-              <label className="block">
-                <div className="flex justify-between text-[10px] text-stone-500">
-                  <span>Top ↕ Bottom</span>
-                  <span>{currentFocusY}%</span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={currentFocusY}
-                  onChange={(e) => onChange({ ...block, focusY: Number(e.target.value) })}
-                  className="w-full accent-rose-300"
-                />
-              </label>
-            </div>
-          )}
-
-          {(currentZoom > 1.01 || currentFocusX !== 50 || currentFocusY !== 50) && (
+        {block.crop && (
+          <div className="flex items-center justify-between text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200/70 rounded-xl px-2.5 py-1.5">
+            <span>Custom crop applied</span>
             <button
               type="button"
-              onClick={() => onChange({ ...block, zoom: 1, focusX: 50, focusY: 50 })}
-              className="inline-flex items-center gap-1 text-[10px] text-stone-500 hover:text-stone-800 cursor-pointer"
+              onClick={snapToOriginalRatio}
+              className="inline-flex items-center gap-1 text-stone-600 hover:text-stone-900 font-medium cursor-pointer"
             >
-              <RotateCcw className="w-2.5 h-2.5" /> Reset zoom &amp; position
+              <RotateCcw className="w-2.5 h-2.5" /> Reset
             </button>
-          )}
-        </div>
+          </div>
+        )}
+
+        {/* Quick Fit / Zoom controls when not using custom crop box */}
+        {!block.crop && (
+          <div className="space-y-2 pt-0.5">
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => onChange({ ...block, imageFit: 'contain', zoom: 1, focusX: 50, focusY: 50 })}
+                className={`py-1.5 px-2 rounded-xl border text-[11px] font-medium cursor-pointer transition-colors ${
+                  currentFit === 'contain' && currentZoom <= 1.01
+                    ? 'bg-stone-800 text-white border-stone-800'
+                    : 'bg-white text-stone-600 border-stone-200 hover:border-stone-300'
+                }`}
+              >
+                Full Photo
+              </button>
+              <button
+                type="button"
+                onClick={() => onChange({ ...block, imageFit: 'cover' })}
+                className={`py-1.5 px-2 rounded-xl border text-[11px] font-medium cursor-pointer transition-colors ${
+                  currentFit === 'cover' || currentZoom > 1.01
+                    ? 'bg-stone-800 text-white border-stone-800'
+                    : 'bg-white text-stone-600 border-stone-200 hover:border-stone-300'
+                }`}
+              >
+                Fill Frame
+              </button>
+            </div>
+
+            <label className="block">
+              <div className="flex justify-between text-[11px] text-stone-600 mb-0.5">
+                <span>Zoom</span>
+                <span>{Math.round(currentZoom * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={1}
+                max={2.5}
+                step={0.05}
+                value={currentZoom}
+                onChange={(e) => {
+                  const z = Number(e.target.value);
+                  onChange({
+                    ...block,
+                    zoom: z,
+                    imageFit: z > 1.01 ? 'cover' : block.imageFit || 'contain',
+                  });
+                }}
+                className="w-full accent-rose-300"
+              />
+            </label>
+
+            {(currentFit === 'cover' || currentZoom > 1.01) && (
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="block">
+                  <div className="flex justify-between text-[10px] text-stone-500">
+                    <span>Left ↔ Right</span>
+                    <span>{currentFocusX}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={currentFocusX}
+                    onChange={(e) => onChange({ ...block, focusX: Number(e.target.value) })}
+                    className="w-full accent-rose-300"
+                  />
+                </label>
+                <label className="block">
+                  <div className="flex justify-between text-[10px] text-stone-500">
+                    <span>Top ↕ Bottom</span>
+                    <span>{currentFocusY}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={currentFocusY}
+                    onChange={(e) => onChange({ ...block, focusY: Number(e.target.value) })}
+                    className="w-full accent-rose-300"
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Visual Thumbnail Preview Grid: Light, Pastel & Cover-Matched Borders */}

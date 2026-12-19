@@ -1,5 +1,5 @@
 import React from 'react';
-import type { CoverPresetId, FilmFrameStyle } from '../types/diary';
+import type { CoverPresetId, FilmFrameStyle, PhotoCropRect } from '../types/diary';
 import { getCoverPreset } from '../data/themes';
 
 interface FilmFrameProps {
@@ -9,6 +9,7 @@ interface FilmFrameProps {
   showCaption?: boolean;
   filmNumber?: string;
   alt?: string;
+  crop?: PhotoCropRect;
   imageFit?: 'contain' | 'cover';
   zoom?: number;
   focusX?: number;
@@ -52,6 +53,7 @@ export const FilmFrame: React.FC<FilmFrameProps> = ({
   showCaption,
   filmNumber = '23A',
   alt = 'Diary photo',
+  crop,
   imageFit = 'contain',
   zoom = 1,
   focusX = 50,
@@ -71,17 +73,43 @@ export const FilmFrame: React.FC<FilmFrameProps> = ({
     transformOrigin: `${focusX}% ${focusY}%`,
   };
 
-  const renderImg = (bgClass = 'bg-transparent') => (
-    <div className={`w-full h-full overflow-hidden relative ${bgClass}`}>
-      <img
-        src={src}
-        alt={alt}
-        draggable={false}
-        style={imgStyle}
-        className="w-full h-full block transition-transform duration-150"
-      />
-    </div>
-  );
+  const renderImg = (bgClass = 'bg-transparent') => {
+    // Non-destructive interactive crop box rendering (exact match in browser + PDF!)
+    if (crop && !mini && crop.width > 0 && crop.height > 0) {
+      return (
+        <div className={`w-full h-full overflow-hidden relative ${bgClass}`}>
+          <img
+            src={src}
+            alt={alt}
+            draggable={false}
+            style={{
+              position: 'absolute',
+              width: `${(100 / crop.width) * 100}%`,
+              height: `${(100 / crop.height) * 100}%`,
+              left: `${-(crop.x / crop.width) * 100}%`,
+              top: `${-(crop.y / crop.height) * 100}%`,
+              maxWidth: 'none',
+              maxHeight: 'none',
+              objectFit: 'fill',
+            }}
+            className="block"
+          />
+        </div>
+      );
+    }
+
+    return (
+      <div className={`w-full h-full overflow-hidden relative ${bgClass}`}>
+        <img
+          src={src}
+          alt={alt}
+          draggable={false}
+          style={imgStyle}
+          className="w-full h-full block transition-transform duration-150"
+        />
+      </div>
+    );
+  };
 
   // --- 1. Crisp White Gallery Border (Light Default!) ---
   if (frame === 'white-gallery') {
@@ -196,6 +224,30 @@ export const FilmFrame: React.FC<FilmFrameProps> = ({
         {!mini && showCaption && caption && (
           <div
             className="text-center pt-1.5 truncate text-[#2c4d6e]"
+            style={{ fontFamily: "'Dancing Script', cursive", fontSize: '15px' }}
+          >
+            {caption}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // --- 5b. Pastel Mint Green Border ---
+  if (frame === 'pastel-green-frame') {
+    return (
+      <div
+        className={`w-full h-full flex flex-col ${
+          mini ? 'p-1.5 rounded-md' : 'p-3 rounded-xl'
+        } shadow-md border border-[#b5e4c3] select-none`}
+        style={{ background: 'linear-gradient(145deg, #E2F7E8 0%, #CCEFD7 100%)' }}
+      >
+        <div className="flex-1 min-h-0 overflow-hidden rounded-[5px] bg-white p-[2px]">
+          {renderImg('bg-[#f6fdf8]')}
+        </div>
+        {!mini && showCaption && caption && (
+          <div
+            className="text-center pt-1.5 truncate text-[#264b37]"
             style={{ fontFamily: "'Dancing Script', cursive", fontSize: '15px' }}
           >
             {caption}
