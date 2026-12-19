@@ -13,6 +13,7 @@ import {
   FileDown,
   Check,
   X,
+  RefreshCw,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -129,6 +130,7 @@ export const App: React.FC = () => {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [presetGalleryOpen, setPresetGalleryOpen] = useState(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'mirrored'>('idle');
+  const [refreshingCloud, setRefreshingCloud] = useState(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [pdfToast, setPdfToast] = useState<{
     filename: string;
@@ -434,21 +436,24 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleAudioSaved = (rec: { filename: string; durationSec: number }) => {
-    updateEntry((p) => ({
-      ...p,
-      recordings: [
-        ...p.recordings,
-        {
-          id: `rec-${Date.now()}`,
-          filename: rec.filename,
-          createdAt: new Date().toISOString(),
-          durationSec: rec.durationSec,
-          label: `Clip ${p.recordings.length + 1} (${rec.durationSec}s)`,
-        },
-      ],
-    }));
-  };
+  const handleRefreshFromCloud = useCallback(async () => {
+    if (!lockStatus?.unlocked || !settings || dirtyRef.current) return;
+    setRefreshingCloud(true);
+    try {
+      const [existing, { entries }] = await Promise.all([
+        storage.getEntry(currentDate),
+        storage.listEntries(),
+      ]);
+      setEntriesList(entries);
+      if (existing) {
+        setEntry(existing);
+      }
+    } catch (err) {
+      console.error('Refresh failed:', err);
+    } finally {
+      setRefreshingCloud(false);
+    }
+  }, [currentDate, lockStatus?.unlocked, settings]);
 
   const toggleTransitionMode = async () => {
     if (!settings) return;
@@ -703,6 +708,18 @@ export const App: React.FC = () => {
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
+            {storageMode === 'gdrive' && (
+              <button
+                type="button"
+                onClick={handleRefreshFromCloud}
+                disabled={refreshingCloud}
+                title="Pull latest changes from Google Drive"
+                className="p-2 rounded-full bg-white/90 border border-stone-200/80 hover:border-rose-300 text-stone-700 cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${refreshingCloud ? 'animate-spin' : ''}`} />
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handleSaveAsPdf}
@@ -774,6 +791,18 @@ export const App: React.FC = () => {
               )}
             </button>
 
+            {storageMode === 'gdrive' && (
+              <button
+                type="button"
+                onClick={handleRefreshFromCloud}
+                disabled={refreshingCloud}
+                title="Pull latest changes from Google Drive"
+                className="p-2 rounded-full bg-white/90 border border-stone-200/80 hover:border-rose-300 text-stone-700 cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${refreshingCloud ? 'animate-spin' : ''}`} />
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handleSaveAsPdf}
@@ -840,13 +869,10 @@ export const App: React.FC = () => {
               />
 
               <VoiceDock
-                date={entry.date}
-                saveAudioDefault={settings.saveVoiceAudioByDefault}
                 aiPolishEnabled={Boolean(
                   settings.aiProvider === 'gemini' && settings.geminiApiKeyConfigured
                 )}
                 onAppendText={handleAppendText}
-                onAudioSaved={handleAudioSaved}
               />
             </>
           )}

@@ -3,11 +3,8 @@ import { Mic, Square, ClipboardPaste, Sparkles, X, Check } from 'lucide-react';
 import { storage } from '../storage/provider';
 
 interface VoiceDockProps {
-  date: string;
-  saveAudioDefault: boolean;
   aiPolishEnabled: boolean;
   onAppendText: (text: string) => void;
-  onAudioSaved: (rec: { filename: string; durationSec: number }) => void;
 }
 
 interface SpeechRecognitionEventLike {
@@ -30,14 +27,10 @@ interface SpeechRecognitionLike {
 }
 
 export const VoiceDock: React.FC<VoiceDockProps> = ({
-  date,
-  saveAudioDefault,
   aiPolishEnabled,
   onAppendText,
-  onAudioSaved,
 }) => {
   const [isRecording, setIsRecording] = useState(false);
-  const [keepAudio, setKeepAudio] = useState(saveAudioDefault);
   const [interimText, setInterimText] = useState('');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -50,20 +43,18 @@ export const VoiceDock: React.FC<VoiceDockProps> = ({
   const [polishError, setPolishError] = useState<string | null>(null);
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
   const startTimeRef = useRef<number>(0);
   const timerRef = useRef<number | null>(null);
   const shouldKeepRunningRef = useRef(false);
 
   useEffect(() => {
-    setKeepAudio(saveAudioDefault);
-  }, [saveAudioDefault]);
-
-  useEffect(() => {
     return () => {
       shouldKeepRunningRef.current = false;
-      recognitionRef.current?.stop();
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // ignore
+      }
       if (timerRef.current) window.clearInterval(timerRef.current);
     };
   }, []);
@@ -74,104 +65,6 @@ export const VoiceDock: React.FC<VoiceDockProps> = ({
       webkitSpeechRecognition?: new () => SpeechRecognitionLike;
     };
     return w.SpeechRecognition || w.webkitSpeechRecognition || null;
-  };
-
-  const startVoice = async () => {
-    setStatusMessage(null);
-    const SpeechCtor = getSpeechCtor();
-
-    if (!SpeechCtor && !keepAudio) {
-      setStatusMessage(
-        'Live voice-to-text requires Chrome, Edge, or Safari. You can still use Quick Paste or macOS Dictation!'
-      );
-      return;
-    }
-
-    shouldKeepRunningRef.current = true;
-    startTimeRef.current = Date.now();
-    setElapsedSec(0);
-    setIsRecording(true);
-    timerRef.current = window.setInterval(() => {
-      setElapsedSec(Math.floor((Date.now() - startTimeRef.current) / 1000));
-    }, 500);
-
-    // 1. Optional original voice recording (MediaRecorder)
-    if (keepAudio && navigator.mediaDevices?.getUserMedia) {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        const recorder = new MediaRecorder(stream);
-        audioChunksRef.current = [];
-        recorder.ondataavailable = (ev) => {
-          if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
-        };
-        recorder.onstop = async () => {
-          stream.getTracks().forEach((t) => t.stop());
-          const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
-          if (blob.size > 500) {
-            try {
-              const durationSec = Math.max(1, Math.round((Date.now() - startTimeRef.current) / 1000));
-              const uploaded = await storage.uploadMedia(date, blob, `voice-${Date.now()}.webm`);
-              onAudioSaved({ filename: uploaded.filename, durationSec });
-            } catch (err) {
-              setStatusMessage(`Audio save failed: ${String(err)}`);
-            }
-          }
-        };
-        mediaRecorderRef.current = recorder;
-        recorder.start();
-      } catch {
-        setStatusMessage('Microphone permission denied for audio archive.');
-      }
-    }
-
-    // 2. Live free Web Speech API streaming into page
-    if (SpeechCtor) {
-      const rec = new SpeechCtor();
-      rec.continuous = true;
-      rec.interimResults = true;
-      rec.lang = lang;
-
-      rec.onresult = (event) => {
-        let interim = '';
-        let finalChunk = '';
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          const piece = event.results[i][0].transcript;
-          if (event.results[i].isFinal) {
-            finalChunk += piece;
-          } else {
-            interim += piece;
-          }
-        }
-        setInterimText(interim);
-        if (finalChunk.trim()) {
-          onAppendText(finalChunk.trim());
-        }
-      };
-
-      rec.onerror = (ev) => {
-        if (ev.error !== 'no-speech' && ev.error !== 'aborted') {
-          setStatusMessage(`Voice note: ${ev.error}`);
-        }
-      };
-
-      rec.onend = () => {
-        // Automatically restart on browser silence timeout while user is still recording
-        if (shouldKeepRunningRef.current) {
-          try {
-            rec.start();
-          } catch {
-            // ignore
-          }
-        }
-      };
-
-      recognitionRef.current = rec;
-      try {
-        rec.start();
-      } catch {
-        // ignore
-      }
-    }
   };
 
   const stopVoice = () => {
@@ -187,8 +80,85 @@ export const VoiceDock: React.FC<VoiceDockProps> = ({
     } catch {
       // ignore
     }
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-      mediaRecorderRef.current.stop();
+  };
+
+  // IMPORTANT: Keep startVoice strictly synchronous (no awaits before rec.start())
+  // so iPadOS / iOS Safari preserves the user-gesture token for Web Speech API!
+  const startVoice = () => {
+    setStatusMessage(null);
+    const SpeechCtor = getSpeechCtor();
+
+    if (!SpeechCtor) {
+      setStatusMessage(
+        'Live browser voice-to-text works in Safari, Chrome, or Edge. On iPad/iPhone, you can also tap any text box and use the microphone key on your keyboard!'
+      );
+      return;
+    }
+
+    const rec = new SpeechCtor();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.lang = lang;
+
+    rec.onresult = (event) => {
+      let interim = '';
+      let finalChunk = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const piece = event.results[i][0].transcript;
+        if (event.results[i].isFinal) {
+          finalChunk += piece;
+        } else {
+          interim += piece;
+        }
+      }
+      setInterimText(interim);
+      if (finalChunk.trim()) {
+        onAppendText(finalChunk.trim());
+      }
+    };
+
+    rec.onerror = (ev) => {
+      if (ev.error === 'service-not-allowed') {
+        stopVoice();
+        setStatusMessage(
+          'iPad/iOS blocked live browser voice. Make sure you are in Safari (not Chrome) with iPad Settings → General → Keyboard → Enable Dictation turned ON — or simply tap the diary text box and press the microphone key on your iPad keyboard!'
+        );
+      } else if (ev.error === 'not-allowed') {
+        stopVoice();
+        setStatusMessage(
+          'Microphone permission was denied. Allow Microphone access in your browser site settings and try again.'
+        );
+      } else if (ev.error !== 'no-speech' && ev.error !== 'aborted') {
+        setStatusMessage(`Voice note: ${ev.error}`);
+      }
+    };
+
+    rec.onend = () => {
+      if (shouldKeepRunningRef.current) {
+        try {
+          rec.start();
+        } catch {
+          stopVoice();
+        }
+      }
+    };
+
+    recognitionRef.current = rec;
+    shouldKeepRunningRef.current = true;
+    startTimeRef.current = Date.now();
+    setElapsedSec(0);
+    setIsRecording(true);
+    timerRef.current = window.setInterval(() => {
+      setElapsedSec(Math.floor((Date.now() - startTimeRef.current) / 1000));
+    }, 500);
+
+    try {
+      rec.start();
+    } catch (err) {
+      stopVoice();
+      setStatusMessage(
+        `Could not start live voice (${err instanceof Error ? err.message : String(err)}). You can tap the diary text box and use your keyboard's built-in microphone key!`
+      );
     }
   };
 
@@ -217,7 +187,7 @@ export const VoiceDock: React.FC<VoiceDockProps> = ({
 
   return (
     <>
-      <div className="w-full max-w-[1160px] mx-auto mt-4 flex flex-wrap items-center justify-between gap-3 bg-white/85 backdrop-blur-md border border-stone-200/90 rounded-2xl px-4 py-2.5 shadow-sm">
+      <div className="w-full max-w-[1160px] mx-auto mt-4 flex flex-wrap items-center justify-between gap-3 bg-white/88 backdrop-blur-md border border-stone-200/80 rounded-2xl px-4 py-2.5 shadow-sm text-stone-800">
         <div className="flex flex-wrap items-center gap-3">
           {!isRecording ? (
             <button
@@ -240,23 +210,12 @@ export const VoiceDock: React.FC<VoiceDockProps> = ({
             </button>
           )}
 
-          <label className="inline-flex items-center gap-1.5 text-xs text-stone-600 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={keepAudio}
-              disabled={isRecording}
-              onChange={(e) => setKeepAudio(e.target.checked)}
-              className="accent-pink-500 rounded"
-            />
-            <span>Save original voice audio</span>
-          </label>
-
           <select
             value={lang}
             disabled={isRecording}
             onChange={(e) => setLang(e.target.value)}
             title="Dictation language"
-            className="text-xs rounded-lg border border-stone-200 bg-stone-50 px-2 py-1 text-stone-600 outline-none"
+            className="text-xs rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1.5 text-stone-600 outline-none"
           >
             <option value="en-US">English (US)</option>
             <option value="en-AU">English (AU)</option>
@@ -272,7 +231,7 @@ export const VoiceDock: React.FC<VoiceDockProps> = ({
           <button
             type="button"
             onClick={() => setPasteOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-stone-200 bg-stone-50 hover:bg-pink-50 hover:border-pink-300 hover:text-pink-700 text-xs font-medium text-stone-700 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-stone-200 bg-stone-50 hover:bg-rose-50/70 hover:border-rose-300 hover:text-rose-700 text-xs font-medium text-stone-700 transition-colors cursor-pointer"
           >
             <ClipboardPaste className="w-3.5 h-3.5" />
             Quick Paste / AI Text
@@ -281,7 +240,7 @@ export const VoiceDock: React.FC<VoiceDockProps> = ({
 
         {/* Live interim preview */}
         {isRecording && (
-          <div className="w-full text-xs text-stone-500 italic bg-pink-50/60 border border-pink-200/70 rounded-xl px-3 py-2">
+          <div className="w-full text-xs text-stone-600 italic bg-rose-50/60 border border-rose-200/70 rounded-xl px-3 py-2">
             {interimText ? (
               <span>Listening: “{interimText}”</span>
             ) : (
@@ -291,7 +250,7 @@ export const VoiceDock: React.FC<VoiceDockProps> = ({
         )}
 
         {statusMessage && (
-          <div className="w-full text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+          <div className="w-full text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5 leading-relaxed">
             {statusMessage}
           </div>
         )}
@@ -305,7 +264,7 @@ export const VoiceDock: React.FC<VoiceDockProps> = ({
               <div>
                 <h3 className="font-semibold text-stone-800 text-base">Quick Paste or AI-Drafted Text</h3>
                 <p className="text-xs text-stone-500">
-                  Paste voice-to-text from anywhere (macOS Dictation, Whisper, or your AI agent).
+                  Paste voice-to-text from anywhere (iPad/Mac Dictation, Whisper, or your AI agent).
                 </p>
               </div>
               <button
@@ -323,7 +282,7 @@ export const VoiceDock: React.FC<VoiceDockProps> = ({
                 value={pasteText}
                 onChange={(e) => setPasteText(e.target.value)}
                 placeholder="Paste your journal text here..."
-                className="w-full rounded-xl border border-stone-200 p-3 text-sm text-stone-800 outline-none focus:border-pink-400 resize-y"
+                className="w-full rounded-xl border border-stone-200 p-3 text-sm text-stone-800 outline-none focus:border-rose-300 resize-y"
               />
 
               {polishError && (

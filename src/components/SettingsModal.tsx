@@ -26,9 +26,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [transitionMode, setTransitionMode] = useState(settings.transitionMode);
   const [defaultPresetId, setDefaultPresetId] = useState<ThemePresetId>(settings.defaultPresetId);
   const [defaultFontId, setDefaultFontId] = useState<string>(settings.defaultFontId || 'dancing');
-  const [saveVoiceAudioByDefault, setSaveVoiceAudioByDefault] = useState(
-    settings.saveVoiceAudioByDefault
-  );
 
   // Privacy Lock
   const [lockEnabled, setLockEnabled] = useState(settings.lockEnabled);
@@ -62,7 +59,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         transitionMode,
         defaultPresetId,
         defaultFontId,
-        saveVoiceAudioByDefault,
         aiProvider,
         ...(geminiApiKey.trim() ? { geminiApiKey: geminiApiKey.trim() } : {}),
       });
@@ -368,16 +364,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </select>
               </div>
             </div>
-
-            <label className="flex items-center gap-2 text-stone-700 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={saveVoiceAudioByDefault}
-                onChange={(e) => setSaveVoiceAudioByDefault(e.target.checked)}
-                className="accent-pink-500 w-4 h-4"
-              />
-              <span>Keep original voice audio recordings by default</span>
-            </label>
 
             <div className="p-3 rounded-2xl border border-stone-200 bg-stone-50/70 space-y-2">
               <label className="block font-medium text-stone-700">

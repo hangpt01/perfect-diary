@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Upload, Volume2, Trash2 } from 'lucide-react';
+import { Upload } from 'lucide-react';
 import type {
   CanvasBlock as CanvasBlockType,
   DiaryEntry,
@@ -10,7 +10,6 @@ import { buildPageBackgroundCss, getFontFamily } from '../data/themes';
 import { MOOD_LIST } from '../data/icons';
 import { MoodIcon } from './MoodIcon';
 import { CanvasBlock } from './CanvasBlock';
-import { useMediaUrl } from '../hooks/useMediaUrl';
 
 interface NotebookSpreadProps {
   entry: DiaryEntry;
@@ -118,13 +117,6 @@ export const NotebookSpread: React.FC<NotebookSpreadProps> = ({
     onUpdateEntry((prev) => ({
       ...prev,
       mood: prev.mood === mood ? null : mood,
-    }));
-  };
-
-  const removeRecording = (id: string) => {
-    onUpdateEntry((prev) => ({
-      ...prev,
-      recordings: prev.recordings.filter((r) => r.id !== id),
     }));
   };
 
@@ -274,69 +266,13 @@ export const NotebookSpread: React.FC<NotebookSpreadProps> = ({
 
         {/* Dropzone Overlay */}
         {isDraggingFile && (
-          <div className="absolute inset-3 rounded-xl border-2 border-dashed border-pink-400 bg-pink-50/80 backdrop-blur-sm flex flex-col items-center justify-center gap-2 z-50 text-pink-900">
+          <div className="absolute inset-3 rounded-xl border-2 border-dashed border-rose-300 bg-rose-50/80 backdrop-blur-sm flex flex-col items-center justify-center gap-2 z-50 text-stone-800">
             <Upload className="w-8 h-8" />
             <p className="font-medium text-sm">Drop full-resolution photos anywhere onto today&apos;s spread</p>
           </div>
         )}
       </div>
-
-      {/* Saved Original Voice Recordings Strip (if any) */}
-      {entry.recordings.length > 0 && (
-        <div
-          className={`relative z-30 px-6 py-3 border-t flex flex-wrap items-center gap-3 ${
-            isDark ? 'border-white/10 bg-black/20' : 'border-black/8 bg-white/35'
-          } backdrop-blur-sm`}
-        >
-          <span className="text-xs font-medium opacity-70 inline-flex items-center gap-1.5">
-            <Volume2 className="w-3.5 h-3.5" />
-            Saved Voice Notes:
-          </span>
-          {entry.recordings.map((rec) => (
-            <VoiceClipPill
-              key={rec.id}
-              date={entry.date}
-              filename={rec.filename}
-              label={rec.label}
-              isDark={isDark}
-              onRemove={() => removeRecording(rec.id)}
-            />
-          ))}
-        </div>
-      )}
       </div>
-    </div>
-  );
-};
-
-const VoiceClipPill: React.FC<{
-  date: string;
-  filename: string;
-  label: string;
-  isDark: boolean;
-  onRemove: () => void;
-}> = ({ date, filename, label, isDark, onRemove }) => {
-  const mediaUrl = useMediaUrl(date, filename);
-  return (
-    <div
-      className={`flex items-center gap-2 rounded-full px-3 py-1 border text-xs ${
-        isDark ? 'border-white/15 bg-white/5' : 'border-black/10 bg-white/75'
-      }`}
-    >
-      <span className="opacity-80">{label}</span>
-      {mediaUrl ? (
-        <audio controls preload="none" src={mediaUrl} className="h-7 w-44" />
-      ) : (
-        <span className="text-[11px] opacity-60">Loading…</span>
-      )}
-      <button
-        type="button"
-        onClick={onRemove}
-        title="Remove audio note from page"
-        className="opacity-50 hover:opacity-100 hover:text-rose-500 cursor-pointer"
-      >
-        <Trash2 className="w-3.5 h-3.5" />
-      </button>
     </div>
   );
 };

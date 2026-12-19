@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, X, Image as ImageIcon, Mic } from 'lucide-react';
+import { ChevronLeft, ChevronRight, X, Image as ImageIcon } from 'lucide-react';
 import type { DiaryEntrySummary } from '../types/diary';
 import { MOOD_LIST, getMoodMeta } from '../data/icons';
 import { MoodIcon } from './MoodIcon';
@@ -168,17 +168,12 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
                     ) : null}
                   </div>
 
-                  {/* Tiny media indicators */}
+                  {/* Tiny media indicator */}
                   <div className="flex items-center justify-end gap-1 text-[10px] text-stone-400 h-3">
                     {summary && summary.photoCount > 0 && (
                       <span className="inline-flex items-center gap-0.5">
                         <ImageIcon className="w-2.5 h-2.5" />
                         {summary.photoCount}
-                      </span>
-                    )}
-                    {summary && summary.recordingCount > 0 && (
-                      <span className="inline-flex items-center gap-0.5">
-                        <Mic className="w-2.5 h-2.5" />
                       </span>
                     )}
                   </div>
