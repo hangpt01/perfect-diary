@@ -28,7 +28,7 @@ export const DiaryCover: React.FC<DiaryCoverProps> = ({
   const [draftSubtitle, setDraftSubtitle] = useState(subtitle);
 
   const cover = getCoverPreset(coverPresetId);
-  const isDarkCover = cover.id === 'blackpink-edition' || cover.id === 'traveler-leather' || cover.id === 'minimal-slate';
+  const isDarkCover = cover.id === 'blackpink-edition' || cover.id === 'minimal-slate';
 
   const handleTapBook = () => {
     if (editingText || opening) return;

@@ -726,7 +726,6 @@ export const App: React.FC = () => {
   const activeCover = getCoverPreset(activeCoverId);
   const coverIsDark =
     activeCover.id === 'blackpink-edition' ||
-    activeCover.id === 'traveler-leather' ||
     activeCover.id === 'minimal-slate';
   const deskTheme = { bg: activeCover.deskBg, isDark: coverIsDark };
 

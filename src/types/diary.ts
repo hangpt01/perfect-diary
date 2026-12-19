@@ -29,6 +29,8 @@ export type ThemePresetId =
   | 'film35mm'
   | 'parisian'
   | 'minimal'
+  | 'studio-slate'
+  | 'nordic-pine'
   | 'midnight';
 
 export type CoverPresetId =
@@ -38,7 +40,7 @@ export type CoverPresetId =
   | 'lavender-velvet'
   | 'sunset-linen'
   | 'blackpink-edition'
-  | 'traveler-leather'
+  | 'minimal-linen'
   | 'minimal-slate';
 
 export interface SavedTextDefaults {
