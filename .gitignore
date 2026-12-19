@@ -1,0 +1,19 @@
+# Dependencies & build output
+node_modules/
+dist/
+.vite/
+
+# Personal diary data, photos, audio recordings, and local configuration
+# (Never commit personal journal files or secrets to GitHub!)
+diary-data/
+.perfect-diary-config.json
+client_secret_*.json
+.env
+.env.local
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/

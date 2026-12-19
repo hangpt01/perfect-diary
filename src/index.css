@@ -1,0 +1,247 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: #f4f1ec;
+    color: #292524;
+  }
+}
+
+/* --- Paper Texture Overlays --- */
+.pattern-dot {
+  background-image: radial-gradient(rgba(110, 90, 75, 0.2) 1.1px, transparent 1.1px);
+  background-size: 20px 20px;
+}
+
+.pattern-dot-dark {
+  background-image: radial-gradient(rgba(255, 240, 235, 0.16) 1.1px, transparent 1.1px);
+  background-size: 20px 20px;
+}
+
+.pattern-grid {
+  background-image:
+    linear-gradient(to right, rgba(115, 110, 115, 0.1) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(115, 110, 115, 0.1) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.pattern-grid-dark {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.pattern-lined {
+  background-image: linear-gradient(to bottom, transparent 31px, rgba(125, 95, 88, 0.15) 32px);
+  background-size: 100% 32px;
+}
+
+.pattern-lined-dark {
+  background-image: linear-gradient(to bottom, transparent 31px, rgba(255, 210, 225, 0.12) 32px);
+  background-size: 100% 32px;
+}
+
+.pattern-watercolor {
+  background-image:
+    radial-gradient(circle at 12% 18%, rgba(247, 194, 211, 0.45), transparent 45%),
+    radial-gradient(circle at 86% 22%, rgba(190, 224, 203, 0.5), transparent 46%),
+    radial-gradient(circle at 68% 86%, rgba(250, 229, 180, 0.48), transparent 48%),
+    radial-gradient(circle at 24% 82%, rgba(212, 198, 240, 0.36), transparent 42%);
+}
+
+/* Dreamy Fluffy Pastel Clouds Overlay */
+.pattern-clouds {
+  background-image:
+    radial-gradient(ellipse 20% 13% at 15% 18%, rgba(255, 255, 255, 0.84) 0%, rgba(255, 255, 255, 0.42) 55%, transparent 76%),
+    radial-gradient(ellipse 14% 11% at 22% 15%, rgba(255, 255, 255, 0.88) 0%, transparent 72%),
+    radial-gradient(ellipse 24% 14% at 78% 16%, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.35) 58%, transparent 78%),
+    radial-gradient(ellipse 16% 12% at 85% 20%, rgba(255, 255, 255, 0.78) 0%, transparent 70%),
+    radial-gradient(ellipse 26% 15% at 48% 42%, rgba(255, 255, 255, 0.55) 0%, transparent 74%),
+    radial-gradient(ellipse 28% 16% at 18% 84%, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0.4) 55%, transparent 78%),
+    radial-gradient(ellipse 18% 12% at 28% 88%, rgba(255, 255, 255, 0.8) 0%, transparent 72%),
+    radial-gradient(ellipse 28% 16% at 84% 82%, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0.42) 56%, transparent 78%);
+}
+
+.pattern-stars {
+  background-image:
+    radial-gradient(rgba(245, 232, 195, 0.38) 1.2px, transparent 1.2px),
+    radial-gradient(rgba(255, 196, 222, 0.28) 1px, transparent 1px);
+  background-size: 38px 38px, 61px 61px;
+  background-position: 0 0, 18px 24px;
+}
+
+/* Notebook Spine Center Shadow */
+.notebook-spine {
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0) 0%,
+    rgba(0, 0, 0, 0.04) 36%,
+    rgba(0, 0, 0, 0.12) 49%,
+    rgba(255, 255, 255, 0.18) 50.5%,
+    rgba(0, 0, 0, 0.05) 56%,
+    rgba(0, 0, 0, 0) 100%
+  );
+}
+
+/* --- Realistic 3D Turning Page Leaf Overlay --- */
+@keyframes flipLeafNext {
+  0% {
+    opacity: 0.96;
+    transform: rotateY(0deg);
+    box-shadow: -8px 0 24px rgba(0, 0, 0, 0.12);
+  }
+  45% {
+    opacity: 0.98;
+    box-shadow: -28px 12px 44px rgba(0, 0, 0, 0.22);
+  }
+  85% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 0;
+    transform: rotateY(-180deg);
+    box-shadow: 0 0 8px rgba(0, 0, 0, 0.04);
+  }
+}
+
+@keyframes flipLeafPrev {
+  0% {
+    opacity: 0.96;
+    transform: rotateY(0deg);
+    box-shadow: 8px 0 24px rgba(0, 0, 0, 0.12);
+  }
+  45% {
+    opacity: 0.98;
+    box-shadow: 28px 12px 44px rgba(0, 0, 0, 0.22);
+  }
+  85% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 0;
+    transform: rotateY(180deg);
+    box-shadow: 0 0 8px rgba(0, 0, 0, 0.04);
+  }
+}
+
+.turning-leaf-next {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 50%;
+  transform-origin: left center;
+  animation: flipLeafNext 620ms cubic-bezier(0.32, 0.05, 0.25, 1) forwards;
+  pointer-events: none;
+  z-index: 45;
+  border-left: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.turning-leaf-prev {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 50%;
+  width: 50%;
+  transform-origin: right center;
+  animation: flipLeafPrev 620ms cubic-bezier(0.32, 0.05, 0.25, 1) forwards;
+  pointer-events: none;
+  z-index: 45;
+  border-right: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+@keyframes spreadReveal {
+  0% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.anim-spread-reveal {
+  animation: spreadReveal 360ms ease-out;
+}
+
+@keyframes scrlSlideNext {
+  0% {
+    opacity: 0.55;
+    transform: translateX(52px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes scrlSlidePrev {
+  0% {
+    opacity: 0.55;
+    transform: translateX(-52px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.anim-scrl-next {
+  animation: scrlSlideNext 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.anim-scrl-prev {
+  animation: scrlSlidePrev 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes diaryUnfold {
+  0% {
+    opacity: 0;
+    transform: scale(0.95) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.anim-diary-unfold {
+  animation: diaryUnfold 450ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Film negative distress / subtle grain */
+.film-grain {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.14) 0.6px, transparent 0.6px);
+  background-size: 6px 6px;
+}
+
+/* Hide input placeholders during clean PDF snapshot export */
+[data-exporting="true"] input::placeholder,
+[data-exporting="true"] textarea::placeholder {
+  color: transparent !important;
+}
+
+/* Custom thin scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(120, 113, 108, 0.25);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 113, 108, 0.45);
+}
