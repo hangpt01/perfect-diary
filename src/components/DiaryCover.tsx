@@ -49,15 +49,20 @@ export const DiaryCover: React.FC<DiaryCoverProps> = ({
       className="min-h-screen w-full flex flex-col items-center justify-center p-6 transition-all duration-700 overflow-hidden relative"
       style={{ background: cover.deskBg }}
     >
-      {/* Subtle ambient glow */}
-      <div className="pointer-events-none absolute inset-0 opacity-45 pattern-watercolor" />
+      {/* Matching subtle ambient motif for the chosen cover */}
+      {cover.motif === 'clouds' && <div className="pointer-events-none absolute inset-0 pattern-clouds opacity-65" />}
+      {cover.motif === 'botanical' && <div className="pointer-events-none absolute inset-0 pattern-watercolor opacity-55" />}
+      {(cover.motif === 'stars' || cover.motif === 'blackpink') && (
+        <div className="pointer-events-none absolute inset-0 pattern-stars opacity-50" />
+      )}
 
       <div className="relative z-10 flex flex-col items-center gap-7 max-w-2xl w-full">
         {/* Top subtle hint */}
         <div
           className={`text-xs tracking-[0.22em] uppercase font-medium transition-opacity duration-500 ${
-            opening ? 'opacity-0' : 'opacity-65'
-          } ${cover.id === 'blackpink-edition' ? 'text-pink-100' : 'text-stone-600'}`}
+            opening ? 'opacity-0' : 'opacity-80'
+          }`}
+          style={{ color: cover.textColor }}
         >
           Tap your notebook to open
         </div>
@@ -235,9 +240,8 @@ export const DiaryCover: React.FC<DiaryCoverProps> = ({
           }`}
         >
           <div
-            className={`text-[11px] font-medium inline-flex items-center gap-1.5 ${
-              cover.id === 'blackpink-edition' ? 'text-pink-100/80' : 'text-stone-500'
-            }`}
+            className="text-[11px] font-medium inline-flex items-center gap-1.5 opacity-80"
+            style={{ color: cover.textColor }}
           >
             <Sparkles className="w-3 h-3" />
             Choose Your Diary Cover

@@ -400,7 +400,7 @@ export const COVER_PRESETS: CoverPreset[] = [
     accentColor: '#9E5470',
     textColor: '#5B2D40',
     motif: 'ribbon',
-    deskBg: 'linear-gradient(135deg, #FAF0F4 0%, #F4E9F5 55%, #FBF4EE 100%)',
+    deskBg: 'linear-gradient(145deg, #FCE4ED 0%, #FAD6E4 52%, #F7C8DB 100%)',
   },
   {
     id: 'sky-clouds',
@@ -411,7 +411,7 @@ export const COVER_PRESETS: CoverPreset[] = [
     accentColor: '#3B6A94',
     textColor: '#1F3F5E',
     motif: 'clouds',
-    deskBg: 'linear-gradient(180deg, #E3F1FC 0%, #F2F8FD 100%)',
+    deskBg: 'linear-gradient(165deg, #C3E3FE 0%, #DCF0FF 55%, #EFF8FF 100%)',
   },
   {
     id: 'botanical-linen',
@@ -422,7 +422,7 @@ export const COVER_PRESETS: CoverPreset[] = [
     accentColor: '#4F6E57',
     textColor: '#2D4033',
     motif: 'botanical',
-    deskBg: 'linear-gradient(135deg, #F6EFEF 0%, #EFF4EE 55%, #F7F3E9 100%)',
+    deskBg: 'linear-gradient(135deg, #F9EAEE 0%, #E7F3E9 52%, #FBF1D7 100%)',
   },
   {
     id: 'sunset-linen',
@@ -433,7 +433,7 @@ export const COVER_PRESETS: CoverPreset[] = [
     accentColor: '#6D3C5C',
     textColor: '#48243C',
     motif: 'sunset',
-    deskBg: 'linear-gradient(145deg, #F9ECE5 0%, #F4E8F2 55%, #EDEBF8 100%)',
+    deskBg: 'linear-gradient(155deg, #FFDFC7 0%, #FAD0E2 54%, #DFD4FA 100%)',
   },
   {
     id: 'lavender-velvet',
@@ -444,7 +444,7 @@ export const COVER_PRESETS: CoverPreset[] = [
     accentColor: '#6A4485',
     textColor: '#41255A',
     motif: 'stars',
-    deskBg: 'linear-gradient(135deg, #F2ECF9 0%, #F9EEF5 100%)',
+    deskBg: 'linear-gradient(135deg, #EAD8FE 0%, #F5D9F1 52%, #FDE2EE 100%)',
   },
   {
     id: 'blackpink-edition',
@@ -455,7 +455,7 @@ export const COVER_PRESETS: CoverPreset[] = [
     accentColor: '#F5A3C7',
     textColor: '#FAD4E6',
     motif: 'blackpink',
-    deskBg: 'linear-gradient(135deg, #1F1922 0%, #2D1E29 100%)',
+    deskBg: 'linear-gradient(145deg, #141017 0%, #261522 55%, #441E38 100%)',
   },
   {
     id: 'traveler-leather',
@@ -466,7 +466,7 @@ export const COVER_PRESETS: CoverPreset[] = [
     accentColor: '#E6CFAF',
     textColor: '#F5E8D6',
     motif: 'leather',
-    deskBg: 'linear-gradient(135deg, #EAE3DA 0%, #F3EEE7 100%)',
+    deskBg: 'linear-gradient(145deg, #7D5944 0%, #614130 55%, #472E21 100%)',
   },
   {
     id: 'minimal-slate',
@@ -477,7 +477,7 @@ export const COVER_PRESETS: CoverPreset[] = [
     accentColor: '#CBD5E1',
     textColor: '#F1F5F9',
     motif: 'minimal',
-    deskBg: 'linear-gradient(135deg, #E8ECF0 0%, #F2F4F7 100%)',
+    deskBg: 'linear-gradient(145deg, #4C5563 0%, #373F4B 55%, #282E37 100%)',
   },
 ];
 
